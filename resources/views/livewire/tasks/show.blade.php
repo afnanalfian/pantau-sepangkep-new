@@ -53,6 +53,24 @@
                     </div>
                 @endif
 
+                @if ($t->skipped_approval && in_array($t->status, ['review', 'revisi']))
+                    <div class="mt-5 flex gap-3 rounded-xl bg-violet-50 p-3.5 text-sm text-violet-900">
+                        <x-icon name="alert" class="size-5 shrink-0" />
+                        <p>Tugas mandiri ini sudah dikerjakan sebelum pengajuannya disetujui, sehingga otomatis masuk <b>Menunggu verifikasi</b>. Menyetujui hasil berarti sekaligus menyetujui pengajuannya; pilih <b>Tolak</b> bila tugas ini tidak semestinya dikerjakan.</p>
+                    </div>
+                @endif
+                @if ($t->taken_over_from)
+                    <div class="mt-5 flex gap-3 rounded-xl bg-amber-50 p-3.5 text-sm text-amber-900">
+                        <x-icon name="forward" class="size-5 shrink-0" />
+                        <p>Diambil alih dari <b>{{ $t->takenOverFrom?->display_name }}</b> {{ $t->taken_over_at?->translatedFormat('j M Y') }} karena belum dikerjakan sampai deadline lewat. Bagi pelaksana awal, tugas ini tercatat tidak selesai.</p>
+                    </div>
+                @elseif ($can['takeOver'])
+                    <div class="mt-5 flex gap-3 rounded-xl bg-rose-50 p-3.5 text-sm text-rose-900">
+                        <x-icon name="alert" class="size-5 shrink-0" />
+                        <p>Deadline sudah lewat dan tugas belum dikerjakan. Anda dapat <b>mengambil alih</b> tugas ini; tugas dialihkan ke {{ app(\App\Services\TaskService::class)->takeOverTarget($t, $me)->id === $me->id ? 'Anda' : app(\App\Services\TaskService::class)->takeOverTarget($t, $me)->display_name }} (ketua tim).</p>
+                    </div>
+                @endif
+
                 {{-- Permintaan alih tugas --}}
                 @foreach ($delegs as $d)
                     @if ($d->to_user_id === $me->id)
@@ -102,6 +120,12 @@
                     @if ($can['review'])
                         <button wire:click="openAction('approve')" class="btn btn-green"><x-icon name="check-circle" class="size-4" /> Setujui hasil</button>
                         <button wire:click="openAction('revise')" class="btn btn-orange"><x-icon name="rotate" class="size-4" /> Minta revisi</button>
+                    @endif
+                    @if ($can['rejectAuto'])
+                        <button wire:click="openAction('reject')" class="btn btn-danger"><x-icon name="x" class="size-4" /> Tolak</button>
+                    @endif
+                    @if ($can['takeOver'])
+                        <button wire:click="openAction('takeOver')" class="btn btn-orange"><x-icon name="forward" class="size-4" /> Ambil alih</button>
                     @endif
                     @if ($can['decideSubmission'])
                         <button wire:click="openAction('accept')" class="btn btn-green"><x-icon name="check" class="size-4" /> Setujui pengajuan</button>
@@ -303,6 +327,7 @@
             'reopen' => ['Buka kembali tugas', 'Status kembali menjadi “Sedang dikerjakan” dan tugas tidak lagi dihitung selesai.', 'Buka kembali', 'btn-primary', null],
             'extension' => ['Ajukan perpanjangan waktu', 'Bila disetujui, deadline baru dipakai untuk menentukan bulan perhitungan tugas ini.', 'Kirim pengajuan', 'btn-blue', 'Alasan (wajib)'],
             'delete' => ['Hapus tugas', 'Tugas dihapus dari daftar. Riwayat tetap tersimpan untuk audit.', 'Hapus', 'btn-danger', null],
+            'takeOver' => ['Ambil alih tugas', 'Tugas dialihkan ke '.(app(\App\Services\TaskService::class)->takeOverTarget($t, $me)->id === $me->id ? 'Anda' : app(\App\Services\TaskService::class)->takeOverTarget($t, $me)->display_name).' sebagai ketua tim. Bagi '.$t->assignee->display_name.', tugas ini tetap tercatat tidak selesai.', 'Ambil alih', 'btn-orange', 'Catatan (opsional)'],
             'reviseDone' => ['Minta revisi tugas yang sudah selesai', 'Tugas kembali ke “Perlu revisi” dan tidak lagi dihitung selesai sampai diverifikasi ulang.', 'Kirim permintaan revisi', 'btn-orange', 'Catatan revisi (wajib)'],
             'delegateOut' => ['Alihkan ke pegawai lain', 'Penerima bisa menerima atau menolak. Selama belum diterima, tugas tetap tanggung jawab Anda.', 'Kirim permintaan', 'btn-blue', null],
             'collab' => [$bersama ? 'Tambah kolaborator' : 'Jadikan tugas bersama', $can['collabManage'] ? 'Pegawai terpilih langsung ikut mengerjakan tugas ini (satu tugas, dikerjakan bersama).' : 'Usulan dikirim ke pemberi tugas untuk disetujui.', $can['collabManage'] ? 'Tambahkan' : 'Kirim usulan', 'btn-blue', null],

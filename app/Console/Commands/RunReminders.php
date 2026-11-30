@@ -26,11 +26,20 @@ class RunReminders extends Command
 
     public function handle(TaskService $tasks): int
     {
+        $this->autoReview($tasks);
         $this->deadlines();
         $this->overdue();
         $this->sla($tasks);
 
         return self::SUCCESS;
+    }
+
+    /** Tugas mandiri yang sudah ber-output tapi pengajuannya belum disetujui → menunggu verifikasi. */
+    private function autoReview(TaskService $tasks): void
+    {
+        Task::with('assignee')->where('status', 'pengajuan')->where('type', 'mandiri')
+            ->whereHas('attachments', fn ($q) => $q->where('category', 'output'))
+            ->each(fn (Task $t) => $tasks->autoReviewSubmission($t, $t->assignee));
     }
 
     private function deadlines(): void

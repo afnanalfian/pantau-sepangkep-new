@@ -14,6 +14,7 @@ class Task extends Model
     use SoftDeletes;
 
     protected $fillable = [
+        'skipped_approval', 'taken_over_from', 'taken_over_at',
         'code', 'parent_id', 'team_id', 'catalog_id', 'creator_id', 'assignee_id', 'verifier_id',
         'title', 'description', 'type', 'status', 'priority', 'complexity', 'quantity', 'points', 'progress', 'position',
         'start_date', 'due_date', 'started_at', 'submitted_at', 'completed_at', 'approved_by',
@@ -35,6 +36,8 @@ class Task extends Model
             'sla_escalated' => 'boolean',
             'reminder_sent' => 'boolean',
             'overdue_notified' => 'boolean',
+            'skipped_approval' => 'boolean',
+            'taken_over_at' => 'datetime',
         ];
     }
 
@@ -129,6 +132,12 @@ class Task extends Model
             ->wherePivot('status', 'diajukan');
     }
 
+    /** Pelaksana awal sebelum tugas diambil alih ketua tim. */
+    public function takenOverFrom(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'taken_over_from')->withTrashed();
+    }
+
     public function delegations(): HasMany
     {
         return $this->hasMany(TaskDelegation::class)->latest();
@@ -181,6 +190,7 @@ class Task extends Model
             $w->where('assignee_id', $user->id)
                 ->orWhere('creator_id', $user->id)
                 ->orWhere('verifier_id', $user->id)
+                ->orWhere('taken_over_from', $user->id)
                 ->orWhereIn('tasks.id', fn ($s) => $s->select('task_id')->from('task_collaborators')->where('user_id', $user->id))
                 ->orWhereIn('tasks.id', fn ($s) => $s->select('task_id')->from('task_delegations')->where('to_user_id', $user->id));
             if ($teamIds->isNotEmpty()) {

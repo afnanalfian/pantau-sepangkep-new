@@ -49,7 +49,32 @@ class Approvals extends Component
             'perpanjangan' => $this->extensionQuery()->count(),
             'delegasi' => $this->delegationQuery()->count(),
             'kolaborator' => $this->collabQuery()->count(),
+            'terlambat' => $this->stalledQuery()->count(),
         ];
+    }
+
+    /** Tugas belum dikerjakan padahal deadline lewat, yang bisa saya ambil alih. */
+    protected function stalledQuery()
+    {
+        $u = Auth::user();
+        $q = Task::with(['assignee', 'team', 'collaborators'])->where('status', 'todo')->whereNotNull('due_date')
+            ->whereRaw('COALESCE(extension_until, due_date) < ?', [today()->toDateString()])
+            ->where('assignee_id', '!=', $u->id);
+        if (! $u->is_pimpinan && ! $u->is_admin) {
+            $q->where(fn ($w) => $w->where('creator_id', $u->id)->orWhereIn('team_id', $u->supervisedTeamIds()));
+        }
+
+        return $q->orderByRaw('COALESCE(extension_until, due_date)');
+    }
+
+    public function takeOver(int $id): void
+    {
+        $t = Task::findOrFail($id);
+        $this->attempt(function () use ($t) {
+            $to = app(TaskService::class)->takeOver($t, Auth::user());
+            $this->toast('Tugas diambil alih. Kini dikerjakan '.($to->id === Auth::id() ? 'Anda' : $to->display_name).'.');
+        });
+        unset($this->items, $this->counts);
     }
 
     /** Permintaan alih tugas yang ditujukan ke saya. */
@@ -94,6 +119,7 @@ class Approvals extends Component
             'pengajuan' => $this->base()->where('status', 'pengajuan')->oldest('submitted_at')->get(),
             'perpanjangan' => $this->extensionQuery()->get(),
             'delegasi' => $this->delegationQuery()->get(),
+            'terlambat' => $this->stalledQuery()->get(),
             'kolaborator' => $this->collabQuery()->get()->map(fn ($r) => (object) ['row' => $r, 'task' => Task::with('assignee')->find($r->task_id), 'user' => \App\Models\User::find($r->user_id), 'by' => \App\Models\User::find($r->added_by)]),
             'semua' => $this->base()->whereIn('status', ['review', 'pengajuan'])->oldest('submitted_at')->get(),
             default => $this->base()->where('status', 'review')->oldest('submitted_at')->get(),

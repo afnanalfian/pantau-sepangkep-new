@@ -35,6 +35,7 @@ class AttachmentService
         if ($attachment->sync_status === 'pending') {
             SyncAttachmentToDrive::dispatch($attachment->id);
         }
+        $this->afterOutput($task, $category, $user);
 
         return $attachment;
     }
@@ -45,7 +46,7 @@ class AttachmentService
             $url = 'https://'.$url;
         }
 
-        return $task->attachments()->create([
+        $attachment = $task->attachments()->create([
             'user_id' => $user->id,
             'category' => $category,
             'kind' => 'link',
@@ -53,6 +54,17 @@ class AttachmentService
             'url' => $url,
             'sync_status' => 'synced',
         ]);
+        $this->afterOutput($task, $category, $user);
+
+        return $attachment;
+    }
+
+    /** Output tugas mandiri yang belum disetujui → otomatis masuk "Menunggu verifikasi". */
+    private function afterOutput(Task $task, string $category, User $user): void
+    {
+        if ($category === 'output' && $task->status === 'pengajuan') {
+            app(TaskService::class)->autoReviewSubmission($task->fresh(), $user);
+        }
     }
 
     public function delete(TaskAttachment $attachment): void

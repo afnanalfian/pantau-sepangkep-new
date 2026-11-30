@@ -203,7 +203,7 @@ class KinerjaService
 
         $rows = Task::query()
             ->where(function ($q) use ($ids, $allTeams, $collab) {
-                $q->whereIn('assignee_id', $ids)->orWhereIn('id', $collab->pluck('task_id')->unique());
+                $q->whereIn('assignee_id', $ids)->orWhereIn('taken_over_from', $ids)->orWhereIn('id', $collab->pluck('task_id')->unique());
                 if ($allTeams) {
                     $q->orWhereIn('team_id', $allTeams);
                 }
@@ -216,7 +216,7 @@ class KinerjaService
                     // carry-over: belum selesai saat bulan dimulai
                     ->orWhere(fn ($w) => $w->where('status', '!=', 'selesai')->orWhere('completed_at', '>=', $start));
             })
-            ->get(['id', 'code', 'title', 'assignee_id', 'team_id', 'status', 'due_date', 'extension_until', 'completed_at']);
+            ->get(['id', 'code', 'title', 'assignee_id', 'taken_over_from', 'team_id', 'status', 'due_date', 'extension_until', 'completed_at']);
 
         $collabByTask = $collab->groupBy('task_id')->map(fn ($g) => $g->pluck('user_id')->map(fn ($i) => (int) $i)->all());
         $idSet = array_flip(array_map('intval', $ids));
@@ -232,6 +232,10 @@ class KinerjaService
                 if (isset($idSet[$w])) {
                     $owners[$w] = 'pribadi';
                 }
+            }
+            // Pelaksana awal tugas yang diambil alih: tetap tanggungannya, dihitung tidak selesai
+            if ($t->taken_over_from && isset($idSet[(int) $t->taken_over_from]) && ! isset($owners[(int) $t->taken_over_from])) {
+                $owners[(int) $t->taken_over_from] = 'diambil_alih';
             }
             if ($t->team_id) {
                 foreach ($supervised as $uid => $tids) {
@@ -250,6 +254,8 @@ class KinerjaService
             $pending = ! $done && $berjalan && $due >= $today;
 
             foreach ($owners as $uid => $src) {
+                $done = $src === 'diambil_alih' ? false : ($t->status === 'selesai' && $t->completed_at && $t->completed_at->lte($end));
+                $pending = ! $done && $berjalan && $due >= $today;
                 $o = &$out[$uid];
                 $o ??= ['total' => 0, 'selesai' => 0, 'carry' => 0, 'gagal' => 0, 'berjalan' => 0, 'items' => collect(), 'tim' => 0, 'tim_total' => 0, 'tim_selesai' => 0];
                 if (! $pending) {

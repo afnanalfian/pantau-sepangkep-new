@@ -109,6 +109,8 @@ class Show extends Component
             'submit' => $isAssignee && $active,
             'review' => $t->status === 'review' && $s->canVerify($t, $u),
             'decideSubmission' => $t->status === 'pengajuan' && $s->canVerify($t, $u),
+            'rejectAuto' => $t->status === 'review' && $t->skipped_approval && $s->canVerify($t, $u),
+            'takeOver' => $s->canTakeOver($t, $u),
             'delegate' => $isAssignee && $u->canAssign() && $active,
             'delegateOut' => $isAssignee && $active,
             'collabAdd' => ($manage || $isAssignee) && $open && $t->status !== 'pengajuan',
@@ -324,6 +326,7 @@ class Show extends Component
             'reject' => $this->attempt(fn () => $this->svc()->reject($this->task, $u, $note), 'Pengajuan ditolak.'),
             'cancel' => $this->attempt(fn () => $this->svc()->cancel($this->task, $u, $note ?: null), 'Tugas dibatalkan.'),
             'reopen' => $this->attempt(fn () => $this->svc()->reopen($this->task, $u), 'Tugas dibuka kembali.'),
+            'takeOver' => $this->attempt(fn () => $this->toast('Tugas diambil alih. Kini dikerjakan '.$this->svc()->takeOver($this->task, $u, $note ?: null)->display_name.'.')),
             'reviseDone' => $this->attempt(fn () => $this->svc()->reviseCompleted($this->task, $u, $note), 'Tugas dikembalikan untuk direvisi.'),
             'delegateOut' => $this->delegateTo
                 ? $this->attempt(fn () => $this->svc()->requestDelegation($this->task, $u, (int) $this->delegateTo, trim($this->delegateNote)), 'Permintaan alih tugas terkirim. Menunggu jawaban penerima.')

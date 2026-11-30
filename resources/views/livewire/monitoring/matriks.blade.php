@@ -105,7 +105,8 @@
                     <li class="flex items-center gap-3 px-4 py-2.5 text-sm">
                         <span class="grid size-6 shrink-0 place-items-center rounded-full {{ $it['done'] ? 'bg-bps-green text-white' : ($it['pending'] ? 'bg-bps-blue-50 text-bps-blue-700' : 'bg-rose-50 text-rose-600') }}" title="{{ $it['done'] ? 'Selesai' : ($it['pending'] ? 'Belum jatuh tempo' : 'Belum selesai, lewat deadline') }}"><x-icon :name="$it['done'] ? 'check' : ($it['pending'] ? 'clock' : 'x')" class="size-3.5" /></span>
                         <a href="{{ route('tasks.show', $it['task']->id) }}" wire:navigate class="min-w-0 flex-1 truncate hover:text-bps-blue-700">{{ $it['task']->title }}</a>
-                        @if (($it['sumber'] ?? 'pribadi') === 'tim')<span class="chip bg-violet-50 text-violet-700 ring-violet-600/20" title="Tugas anggota tim yang Anda pimpin">Tim</span>@endif
+                        @if (($it['sumber'] ?? '') === 'diambil_alih')<span class="chip bg-amber-50 text-amber-700 ring-amber-600/20" title="Diambil alih ketua tim karena belum dikerjakan">Diambil alih</span>@endif
+                                    @if (($it['sumber'] ?? 'pribadi') === 'tim')<span class="chip bg-violet-50 text-violet-700 ring-violet-600/20" title="Tugas anggota tim yang Anda pimpin">Tim</span>@endif
                                     @if ($it['carry'])<span class="chip bg-rose-50 text-rose-700 ring-rose-600/20">Tunggakan</span>@endif
                         <span class="text-xs whitespace-nowrap text-navy-500">{{ tgl($it['due'], 'j M') }}</span>
                     </li>

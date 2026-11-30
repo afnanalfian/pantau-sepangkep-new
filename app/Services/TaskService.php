@@ -310,7 +310,9 @@ class TaskService
         if ($note) {
             $task->comments()->create(['user_id' => $actor->id, 'body' => $note]);
         }
-        $this->complete($task, $actor, 'memverifikasi & menyetujui hasil kerja');
+        $this->complete($task, $actor, $task->skipped_approval
+            ? 'menyetujui pengajuan tugas mandiri sekaligus hasil kerjanya'
+            : 'memverifikasi & menyetujui hasil kerja');
     }
 
     public function requestRevision(Task $task, User $actor, string $note): void
@@ -366,10 +368,37 @@ class TaskService
         $this->notifyMainLeaders($task, $actor, 'cc', 'Tugas mandiri disetujui: '.$task->assignee->display_name);
     }
 
+    /**
+     * Tugas mandiri yang output-nya sudah diunggah padahal pengajuannya belum disetujui
+     * otomatis dipindahkan ke "Menunggu verifikasi". Verifikator memutuskan pengajuan & hasil sekaligus:
+     * Setujui hasil (selesai), Minta revisi, atau Tolak.
+     */
+    public function autoReviewSubmission(Task $task, ?User $actor = null): bool
+    {
+        if ($task->status !== 'pengajuan' || $task->type !== 'mandiri' || ! $task->hasOutput()) {
+            return false;
+        }
+        $task->skipped_approval = true;
+        $task->submitted_at = now();
+        $task->started_at ??= now();
+        $task->progress = 100;
+        $task->sla_escalated = false;
+        $this->transition($task, 'review', $actor, 'output diunggah sebelum pengajuan disetujui — otomatis masuk menunggu verifikasi');
+
+        if ($task->verifier) {
+            $task->verifier->notify(PantauNotification::forTask('review', $task,
+                ($actor?->display_name ?? $task->assignee->display_name).' sudah mengerjakan tugas mandiri yang belum Anda setujui',
+                $task->title.' · mohon verifikasi pengajuan sekaligus hasilnya', $actor));
+        }
+
+        return true;
+    }
+
     public function reject(Task $task, User $actor, string $note): void
     {
         $this->ensureVerifier($task, $actor);
-        if ($task->status !== 'pengajuan') {
+        $autoReview = $task->status === 'review' && $task->skipped_approval;
+        if ($task->status !== 'pengajuan' && ! $autoReview) {
             throw ValidationException::withMessages(['status' => 'Hanya pengajuan yang bisa ditolak.']);
         }
         $task->comments()->create(['user_id' => $actor->id, 'type' => 'revisi', 'body' => $note]);
@@ -514,6 +543,86 @@ class TaskService
             ->filter()->unique('id')->reject(fn ($u) => $u->id === $actor->id);
         Notification::send($recipients, PantauNotification::forTask('comment', $task,
             $actor->display_name.' mengomentari tugas', \Illuminate\Support\Str::limit($body, 140), $actor));
+    }
+
+    /* ============================================================ AMBIL ALIH (DEADLINE LEWAT) */
+
+    /** Tugas yang belum dikerjakan padahal deadline sudah lewat. */
+    public function isStalled(Task $task): bool
+    {
+        $due = $task->effectiveDueDate();
+
+        return $task->status === 'todo' && $due && $due->lt(today());
+    }
+
+    /**
+     * Yang bisa mengambil alih: ketua tim tugas tsb, ketua tim utamanya, pimpinan/admin, atau pemberi tugas.
+     * Tujuan: ketua tim (pelaku sendiri bila ia ketua; selain itu ketua tim tugas tsb).
+     */
+    public function canTakeOver(Task $task, User $user): bool
+    {
+        if (! $this->isStalled($task) || $task->isWorker($user)) {
+            return false;
+        }
+
+        return $user->is_pimpinan || $user->is_admin || $task->creator_id === $user->id
+            || ($task->team_id && $user->supervisedTeamIds()->contains($task->team_id));
+    }
+
+    public function takeOverTarget(Task $task, User $actor): User
+    {
+        if ($task->team_id && $actor->supervisedTeamIds()->contains($task->team_id)) {
+            return $actor;
+        }
+        $leader = $task->team_id ? Team::find($task->team_id)?->leaders()->get()->first(fn ($l) => ! $task->isWorker($l)) : null;
+
+        return $leader ?? $actor;
+    }
+
+    /**
+     * Ambil alih tugas yang belum dikerjakan sampai deadline lewat: tugas dialihkan ke ketua tim.
+     * Pelaksana awal tetap tercatat (taken_over_from) dan tugas ini dihitung TIDAK selesai untuknya.
+     */
+    public function takeOver(Task $task, User $actor, ?string $note = null): User
+    {
+        if (! $this->canTakeOver($task, $actor)) {
+            throw ValidationException::withMessages(['status' => 'Tugas ini hanya bisa diambil alih bila belum dikerjakan dan deadline-nya sudah lewat.']);
+        }
+        $to = $this->takeOverTarget($task, $actor);
+        $before = $task->workers();
+
+        DB::transaction(function () use ($task, $actor, $to, $note, $before) {
+            $task->taken_over_from = $task->assignee_id;
+            $task->taken_over_at = now();
+            $task->assignee_id = $to->id;
+            $task->collaborators()->detach();
+            DB::table('task_collaborators')->where('task_id', $task->id)->delete();
+            TaskDelegation::where('task_id', $task->id)->where('status', 'menunggu')->update(['status' => 'dibatalkan', 'decided_at' => now()]);
+            $task->overdue_notified = true;
+            $task->save();
+            if (! $task->verifier_id || $task->verifier_id === $to->id) {
+                $task->verifier_id = $this->resolveVerifier($task->setRelation('assignee', $to));
+                $task->save();
+            }
+            $this->log($task, $actor, 'taken_over', 'mengambil alih tugas dari '.$before->pluck('display_name')->join(', ', ' dan ')
+                .' (belum dikerjakan, deadline lewat) — kini dikerjakan '.$to->display_name.($note ? ': '.$note : ''));
+            if ($note) {
+                $task->comments()->create(['user_id' => $actor->id, 'body' => $note]);
+            }
+        });
+
+        $info = PantauNotification::forTask('rejected', $task, 'Tugas Anda diambil alih '.$to->display_name,
+            $task->title.' · belum dikerjakan sampai deadline lewat (tetap tercatat tidak selesai)', $actor);
+        Notification::send($before->reject(fn ($u) => $u->id === $actor->id), $info);
+        if ($to->id !== $actor->id) {
+            $to->notify(PantauNotification::forTask('assigned', $task, 'Tugas diambil alih dan dialihkan kepada Anda',
+                $task->title.' · sebelumnya '.$before->pluck('display_name')->join(', '), $actor));
+        }
+        if ($task->creator && ! in_array($task->creator_id, [$actor->id, $to->id])) {
+            $task->creator->notify(PantauNotification::forTask('info', $task, 'Tugas diambil alih '.$to->display_name, $task->title, $actor));
+        }
+
+        return $to;
     }
 
     /* ============================================================ ALIH TUGAS (DELEGASI) */

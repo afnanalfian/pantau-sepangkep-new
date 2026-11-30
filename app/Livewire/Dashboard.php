@@ -36,6 +36,9 @@ class Dashboard extends Component
             'overdue' => (clone $base)->overdue()->count(),
             'to_verify' => Task::where('verifier_id', $u->id)->whereIn('status', ['review', 'pengajuan'])->count(),
             'delegasi' => \App\Models\TaskDelegation::where('to_user_id', $u->id)->where('status', 'menunggu')->count(),
+            'macet' => $u->supervisedTeamIds()->isEmpty() ? 0 : Task::where('status', 'todo')->whereNotNull('due_date')
+                ->whereRaw('COALESCE(extension_until, due_date) < ?', [today()->toDateString()])
+                ->whereIn('team_id', $u->supervisedTeamIds())->where('assignee_id', '!=', $u->id)->count(),
         ];
     }
 

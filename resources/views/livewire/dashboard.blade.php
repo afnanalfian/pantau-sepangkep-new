@@ -66,11 +66,17 @@
             @endforeach
         </div>
 
-        @if ($c['overdue'] || $c['to_verify'] || $c['delegasi'])
+        @if ($c['overdue'] || $c['to_verify'] || $c['delegasi'] || $c['macet'])
             <div class="flex flex-col divide-y divide-line border-t border-line bg-paper/60 text-sm sm:flex-row sm:divide-x sm:divide-y-0">
                 @if ($c['overdue'])
                     <a href="{{ route('tasks.index', ['view' => 'list']) }}" wire:navigate class="flex flex-1 items-center gap-3 px-5 py-3.5 text-rose-700 hover:bg-rose-50">
                         <x-icon name="alert" class="size-5" /> {{ $c['overdue'] }} tugas Anda melewati deadline — selesaikan atau ajukan perpanjangan.
+                    </a>
+                @endif
+                @if ($c['macet'])
+                    <a href="{{ route('approvals', ['tab' => 'terlambat']) }}" wire:navigate class="flex flex-1 items-center gap-3 px-5 py-3.5 text-amber-800 hover:bg-amber-50">
+                        <x-icon name="alert" class="size-5" /> {{ $c['macet'] }} tugas tim belum dikerjakan padahal deadline lewat — bisa diambil alih.
+                        <x-icon name="chevron-right" class="ml-auto size-4" />
                     </a>
                 @endif
                 @if ($c['delegasi'])

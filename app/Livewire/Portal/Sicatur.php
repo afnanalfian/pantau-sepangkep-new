@@ -56,6 +56,16 @@ class Sicatur extends Component
     public string $linkBaru = '';
 
     // ---- Hapus ----
+    /** Baris per halaman untuk semua daftar SICATUR */
+    #[Url(as: 'n', except: 10)]
+    public int $perHal = 10;
+
+    public const PILIHAN_PER_HAL = [10, 25, 50, 100];
+
+    // ---- Ubah perihal ----
+    public ?int $eId = null;
+    public string $ePerihal = '';
+
     public ?int $hId = null;
     public string $hAlasan = '';
 
@@ -66,6 +76,17 @@ class Sicatur extends Component
     public string $webhookSk = '';
     public string $webhookSkLink = '';
     public ?string $laporanImpor = null;
+
+    // ---- Impor register per jenis (Surat_Tugas_2026_….xlsx, dst.) ----
+    public array $regFiles = [];
+
+    public array $regJenis = [];
+
+    public bool $regTimpa = false;
+
+    public ?array $regHasil = null;
+
+    public bool $regSudah = false;
     public ?array $hasilUji = null;
 
     public function mount(SicaturService $svc): void
@@ -105,6 +126,7 @@ class Sicatur extends Component
             return;
         }
         $this->tab = $t;
+        $this->resetPage('th');
         if ($t === 'pengaturan') {
             $this->siapkanPengaturan();
         }
@@ -194,11 +216,51 @@ class Sicatur extends Component
     // Hapus nomor (nomor lain tidak berubah, nomor yang dihapus tidak dipakai lagi)
     // =====================================================================
 
+    public function updatedPerHal(): void
+    {
+        $this->perHal = $this->perHalValid();
+        foreach (['th', 'rh', 'lh'] as $p) {
+            $this->resetPage($p);
+        }
+    }
+
+    private function perHalValid(): int
+    {
+        return max(5, min(200, (int) $this->perHal ?: 10));
+    }
+
+    public function bukaPerihal(int $id, SicaturService $svc): void
+    {
+        $s = Surat::findOrFail($id);
+        if (! $svc->bolehUbah($s, Auth::user())) {
+            $this->toast('Hanya pembuat nomor atau admin yang bisa mengubah perihal.', 'error');
+
+            return;
+        }
+        $this->eId = $s->id;
+        $this->ePerihal = (string) $s->perihal;
+        $this->resetErrorBag('ePerihal');
+    }
+
+    public function tutupPerihal(): void
+    {
+        $this->reset(['eId', 'ePerihal']);
+        $this->resetErrorBag('ePerihal');
+    }
+
+    public function simpanPerihal(SicaturService $svc): void
+    {
+        $s = Surat::findOrFail($this->eId);
+        $svc->ubahPerihal($s, $this->ePerihal, Auth::user());
+        $this->tutupPerihal();
+        $this->toast('Perihal '.$s->nomorTampil().' diperbarui.');
+    }
+
     public function bukaHapus(int $id, SicaturService $svc): void
     {
         $s = Surat::findOrFail($id);
         if (! $svc->bolehHapus($s, Auth::user())) {
-            $this->toast('Hanya pembuat nomor atau admin yang bisa menghapus nomor ini.', 'error');
+            $this->toast($svc->isSisipan($s) ? 'Nomor sisipan tidak bisa dihapus.' : 'Hanya pembuat nomor atau admin yang bisa menghapus nomor ini.', 'error');
 
             return;
         }
@@ -380,6 +442,42 @@ class Sicatur extends Component
         $this->toast('Impor selesai.');
     }
 
+    public function updatedRegFiles(): void
+    {
+        $this->regJenis = [];
+        foreach ($this->regFiles as $i => $f) {
+            $this->regJenis[$i] = \App\Services\SicaturRegisterImporter::tebakJenis($f->getClientOriginalName()) ?? 'st';
+        }
+        $this->regHasil = null;
+        $this->regSudah = false;
+    }
+
+    public function updatedRegJenis(): void
+    {
+        $this->regHasil = null;
+    }
+
+    /** Pratinjau (tanpa menyimpan) atau impor sungguhan. */
+    public function imporRegister(\App\Services\SicaturRegisterImporter $imp, bool $simpan = false): void
+    {
+        abort_unless(Auth::user()->is_admin, 403);
+        $this->validate(['regFiles' => 'required|array|min:1', 'regFiles.*' => 'file|extensions:xlsx|max:30720'], [],
+            ['regFiles' => 'file register', 'regFiles.*' => 'file register']);
+        @set_time_limit(300);
+        $out = [];
+        foreach ($this->regFiles as $i => $f) {
+            $jenis = $this->regJenis[$i] ?? 'st';
+            $out[] = ['file' => $f->getClientOriginalName(), 'label' => Surat::labelJenis($jenis)]
+                + $imp->impor($f->getRealPath(), $jenis, $this->regTimpa, $simpan);
+        }
+        $this->regHasil = $out;
+        $this->regSudah = $simpan;
+        if ($simpan) {
+            $this->reset('regFiles', 'regJenis');
+            $this->toast('Register surat diimpor. Nomor berikutnya melanjutkan dari nomor terakhir.');
+        }
+    }
+
     // =====================================================================
 
     public function render(SicaturService $svc)
@@ -410,7 +508,7 @@ class Sicatur extends Component
                 'c' => $jenisList[$this->tab],
                 'kurang' => $this->kurang($this->tab),
                 'pratinjau' => $svc->pratinjau($this->tab, ($this->isian[$this->tab] ?? []) + ['pembuat' => $this->pembuat], (bool) ($this->mundur[$this->tab] ?? false)),
-                'terbaru' => (clone $q)->orderByDesc('tanggal')->orderByDesc('nomor_urut')->orderByDesc('sisip')->limit(8)->get(),
+                'terbaru' => (clone $q)->orderByDesc('tanggal')->orderByDesc('nomor_urut')->orderByDesc('sisip')->paginate($this->perHalValid(), ['*'], 'th'),
                 'totalTab' => (clone $q)->count(),
             ];
         } elseif ($this->tab === 'riwayat') {
@@ -421,7 +519,7 @@ class Sicatur extends Component
                 ->when($k['sampai'], fn ($q, $v) => $q->whereDate('tanggal', '<=', $v))
                 ->when($k['kata'], fn ($q, $v) => $this->cariKata($q, $v))
                 ->orderByDesc('tanggal')->orderByDesc('nomor_urut')->orderByDesc('sisip');
-            $data['hasilCari'] = $q->paginate(config('sicatur.per_halaman'), ['*'], 'rh');
+            $data['hasilCari'] = $q->paginate($this->perHalValid(), ['*'], 'rh');
         } elseif ($this->tab === 'link') {
             $base = Surat::where('jenis', $lk['jenis'])->when($this->lKataAktif, fn ($q, $v) => $this->cariKata($q, $v));
             $data['hitung'] = [
@@ -433,11 +531,13 @@ class Sicatur extends Component
                 ->when($this->lStatus === 'menunggu', fn ($q) => $q->where('status', $lk['proses']))
                 ->when($this->lStatus === 'selesai', fn ($q) => $q->where('status', $lk['selesai']))
                 ->orderByDesc('tanggal')->orderByDesc('nomor_urut')->orderByDesc('sisip')
-                ->paginate(config('sicatur.per_halaman'), ['*'], 'lh');
+                ->paginate($this->perHalValid(), ['*'], 'lh');
         }
 
         $data['hSurat'] = $this->hId ? Surat::find($this->hId) : null;
         $data['bolehHapus'] = fn (Surat $s) => $svc->bolehHapus($s, Auth::user());
+        $data['bolehUbah'] = fn (Surat $s) => $svc->bolehUbah($s, Auth::user());
+        $data['eSurat'] = $this->eId ? Surat::find($this->eId) : null;
         $data['lSurat'] = $this->lId ? Surat::find($this->lId) : null;
 
         return view('livewire.portal.sicatur', $data);

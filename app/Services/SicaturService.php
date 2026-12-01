@@ -281,8 +281,8 @@ class SicaturService
         $sisip = 0;
         $sisipan = false;
         $terjaga = true;
-        if ($mundur && $baris->contains(fn ($b) => $b->tanggal->toDateString() > $tanggal)) {
-            $induk = (int) $baris->filter(fn ($b) => $b->tanggal->toDateString() <= $tanggal)->max('nomor_urut');
+        if ($mundur && $baris->contains(fn ($b) => $b->tanggal && $b->tanggal->toDateString() > $tanggal)) {
+            $induk = (int) $baris->filter(fn ($b) => $b->tanggal && $b->tanggal->toDateString() <= $tanggal)->max('nomor_urut');
             if ($induk > 0) {
                 $nomor = $induk;
                 $sisip = (int) $baris->where('nomor_urut', $induk)->max('sisip') + 1;
@@ -328,9 +328,46 @@ class SicaturService
     // Hapus
     // =====================================================================
 
+    /** Nomor sisipan (mis. 010.1) tidak bisa dihapus oleh siapa pun. */
+    public function isSisipan(Surat $s): bool
+    {
+        return (int) $s->sisip > 0;
+    }
+
     public function bolehHapus(Surat $s, User $user): bool
     {
+        if ($this->isSisipan($s)) {
+            return false;
+        }
+
         return $user->is_admin || ($s->user_id && $s->user_id === $user->id);
+    }
+
+    /** Pembuat nomor atau admin boleh mengubah perihal (nomor hasil impor register: admin). */
+    public function bolehUbah(Surat $s, User $user): bool
+    {
+        return ! $s->trashed() && ($user->is_admin || ($s->user_id && $s->user_id === $user->id));
+    }
+
+    /** Ubah perihal. Nomor surat tidak berubah; perubahan tercatat di log. */
+    public function ubahPerihal(Surat $s, string $perihal, User $user): void
+    {
+        abort_unless($this->bolehUbah($s, $user), 403, 'Hanya pembuat nomor atau admin yang bisa mengubah perihal.');
+        $perihal = trim(preg_replace('/[ \t]+/', ' ', $perihal));
+        if (mb_strlen($perihal) < 3) {
+            throw ValidationException::withMessages(['ePerihal' => 'Perihal wajib diisi.']);
+        }
+        if (mb_strlen($perihal) > 2000) {
+            throw ValidationException::withMessages(['ePerihal' => 'Perihal maksimal 2000 karakter.']);
+        }
+        if ($perihal === (string) $s->perihal) {
+            throw ValidationException::withMessages(['ePerihal' => 'Perihal tidak berubah.']);
+        }
+        DB::transaction(function () use ($s, $perihal, $user) {
+            SuratLog::create(['surat_id' => $s->id, 'kolom' => 'Perihal', 'nilai_lama' => $s->perihal, 'nilai_baru' => $perihal,
+                'user_id' => $user->id, 'oleh' => $user->name ?: $user->username]);
+            $s->forceFill(['perihal' => $perihal])->save();
+        });
     }
 
     /**
@@ -339,6 +376,9 @@ class SicaturService
      */
     public function hapus(Surat $s, string $alasan, User $user): void
     {
+        if ($this->isSisipan($s)) {
+            throw ValidationException::withMessages(['hAlasan' => 'Nomor sisipan tidak bisa dihapus.']);
+        }
         abort_unless($this->bolehHapus($s, $user), 403, 'Hanya pembuat nomor atau admin yang bisa menghapus.');
         $alasan = trim(preg_replace('/\s+/', ' ', $alasan));
         if (mb_strlen($alasan) < 3) {

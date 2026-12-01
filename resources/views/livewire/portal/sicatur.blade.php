@@ -77,7 +77,10 @@
                     <div class="rounded-[10px] bg-[#d8edf8] px-4 py-2.5 text-lg font-medium tabular-nums break-all text-[#0e3a57]" x-ref="nomor">{{ $h['nomor'] }}</div>
                     <button class="btn btn-blue" @click="navigator.clipboard.writeText($refs.nomor.innerText.trim()); salin = 'Tersalin'; setTimeout(() => salin = 'Salin nomor', 1800)">
                         <x-icon name="clip" class="size-4" /> <span x-text="salin"></span></button>
-                    <button wire:click="bukaHapus({{ $h['id'] }})" class="btn btn-ghost !text-rose-700 ring-[1.5px] ring-rose-300 ring-inset hover:bg-rose-50"><x-icon name="trash" class="size-4" /> Hapus</button>
+                    @php $hs = \App\Models\Surat::find($h['id']); @endphp
+                    @if ($hs && $bolehHapus($hs))
+                        <button wire:click="bukaHapus({{ $h['id'] }})" class="btn btn-ghost !text-rose-700 ring-[1.5px] ring-rose-300 ring-inset hover:bg-rose-50"><x-icon name="trash" class="size-4" /> Hapus</button>
+                    @endif
                     @if ($h['tautan'])
                         <button class="btn btn-ghost !text-bps-blue-700 ring-[1.5px] ring-bps-blue ring-inset" @click="navigator.clipboard.writeText(@js($h['tautan'])); tautan = 'Tersalin'; setTimeout(() => tautan = 'Salin tautan untuk pengunggah', 1800)">
                             <x-icon name="link" class="size-4" /> <span x-text="tautan"></span></button>
@@ -106,7 +109,7 @@
         </section>
 
         <section class="card p-5 sm:p-6">
-            <h2 class="text-xl font-medium">Nomor terbaru ({{ $totalTab }} tercatat)</h2>
+            <h2 class="text-xl font-medium">Daftar nomor {{ now()->year }} ({{ $totalTab }} tercatat)</h2>
             @if ($terbaru->isEmpty())
                 <p class="mt-3 text-navy-500">Belum ada nomor tahun {{ now()->year }}.</p>
             @else
@@ -115,20 +118,26 @@
                         <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line py-2.5 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.7fr)_auto]" wire:key="t-{{ $s->id }}" x-data="{ s: 'Salin' }">
                             <span class="font-medium tabular-nums break-all">{{ $s->nomorTampil() }}</span>
                             <div class="order-3 col-span-2 min-w-0 text-sm text-navy-500 sm:order-none sm:col-span-1">
-                                <span class="block truncate">{{ $tgl($s->tanggal) }}</span>
+                                <span class="block truncate">{{ $tgl($s->tanggal) ?: '—' }}</span>
                                 <span class="block truncate">{{ $s->perihal }}</span>
                             </div>
                             <div class="flex flex-wrap justify-end gap-2">
                                 @if ($s->lengkap)
                                     <button class="btn btn-sm bg-bps-blue-50 text-bps-blue-700 hover:bg-bps-blue-100" @click="navigator.clipboard.writeText(@js($s->nomor_surat)); s = 'Tersalin'; setTimeout(() => s = 'Salin', 1800)"><x-icon name="clip" class="size-3.5" /> <span x-text="s"></span></button>
                                 @endif
+                                @if ($bolehUbah($s))
+                                    <button wire:click="bukaPerihal({{ $s->id }})" class="btn btn-sm bg-white text-navy-700 ring-[1.5px] ring-line ring-inset hover:bg-navy-50"><x-icon name="pencil" class="size-3.5" /> Ubah perihal</button>
+                                @endif
                                 @if ($bolehHapus($s))
                                     <button wire:click="bukaHapus({{ $s->id }})" class="btn btn-sm bg-white text-rose-700 ring-[1.5px] ring-rose-300 ring-inset hover:bg-rose-50"><x-icon name="trash" class="size-3.5" /> Hapus</button>
+                                @elseif ((int) $s->sisip > 0)
+                                    <span class="chip bg-navy-50 text-navy-500 ring-line" title="Nomor sisipan tidak bisa dihapus">Sisipan · tidak bisa dihapus</span>
                                 @endif
                             </div>
                         </li>
                     @endforeach
                 </ol>
+                @include('livewire.portal.partials.sicatur-halaman', ['p' => $terbaru, 'nama' => 'th'])
             @endif
         </section>
     @endif
@@ -136,7 +145,7 @@
     {{-- ===================== RIWAYAT ===================== --}}
     @if ($tab === 'riwayat')
         <h1 class="text-2xl font-medium">Riwayat nomor</h1>
-        <p class="mb-5 text-navy-500">Cari nomor yang sudah terbit. Nomor yang salah bisa dihapus oleh pembuatnya atau admin; nomor lain tidak berubah.</p>
+        <p class="mb-5 text-navy-500">Cari nomor yang sudah terbit. Nomor yang salah bisa dihapus oleh pembuatnya atau admin; nomor lain tidak berubah. Nomor sisipan tidak bisa dihapus.</p>
         <section class="card mb-5 p-5 sm:p-6">
             <form wire:submit="cari" class="grid gap-x-5 gap-y-4 sm:grid-cols-3">
                 <div class="sm:col-span-3"><label class="label" for="r-kata">Kata kunci</label><input id="r-kata" type="search" wire:model="rKata" class="input" autocomplete="off" placeholder="Nomor, perihal, nama, atau kode"></div>
@@ -161,12 +170,8 @@
                     @include('livewire.portal.partials.sicatur-hasil', ['s' => $s])
                 @endforeach
             </ol>
-            @if ($hasilCari->lastPage() > 1)
-                <div class="mt-4 flex items-center justify-between gap-3">
-                    <button wire:click="previousPage('rh')" @disabled($hasilCari->onFirstPage()) class="btn btn-sm bg-bps-blue-50 text-bps-blue-700 disabled:opacity-50">Sebelumnya</button>
-                    <span class="text-[13px] text-navy-500">Halaman {{ $hasilCari->currentPage() }} dari {{ $hasilCari->lastPage() }}</span>
-                    <button wire:click="nextPage('rh')" @disabled(! $hasilCari->hasMorePages()) class="btn btn-sm bg-bps-blue-50 text-bps-blue-700 disabled:opacity-50">Berikutnya</button>
-                </div>
+            @if ($hasilCari->total())
+                @include('livewire.portal.partials.sicatur-halaman', ['p' => $hasilCari, 'nama' => 'rh'])
             @endif
         </section>
     @endif
@@ -206,6 +211,7 @@
                             @if ($s->link_surat && preg_match('/^https?:\/\//i', $s->link_surat))
                                 <a href="{{ $s->link_surat }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm bg-white text-bps-blue-700 ring-[1.5px] ring-bps-blue ring-inset">Buka surat</a>
                             @endif
+                            @if ($bolehUbah($s))<button wire:click="bukaPerihal({{ $s->id }})" class="btn btn-sm bg-white text-navy-700 ring-[1.5px] ring-line ring-inset hover:bg-navy-50"><x-icon name="pencil" class="size-3.5" /> Ubah perihal</button>@endif
                             <button wire:click="bukaLink({{ $s->id }})" class="btn btn-sm {{ $ks === 'selesai' ? 'bg-white text-bps-blue-700 ring-[1.5px] ring-bps-blue ring-inset' : 'bg-bps-blue-50 text-bps-blue-700' }}"><x-icon name="link" class="size-3.5" /> {{ $ks === 'selesai' ? 'Lihat / ganti link' : 'Isi link' }}</button>
                         </div>
                         <div class="text-sm text-navy-500">{{ collect([$tgl($s->tanggal), $s->pembuat])->filter()->implode(' · ') }}</div>
@@ -213,12 +219,8 @@
                     </li>
                 @endforeach
             </ol>
-            @if ($daftarLink->lastPage() > 1)
-                <div class="mt-4 flex items-center justify-between gap-3">
-                    <button wire:click="previousPage('lh')" @disabled($daftarLink->onFirstPage()) class="btn btn-sm bg-bps-blue-50 text-bps-blue-700 disabled:opacity-50">Sebelumnya</button>
-                    <span class="text-[13px] text-navy-500">Halaman {{ $daftarLink->currentPage() }} dari {{ $daftarLink->lastPage() }}</span>
-                    <button wire:click="nextPage('lh')" @disabled(! $daftarLink->hasMorePages()) class="btn btn-sm bg-bps-blue-50 text-bps-blue-700 disabled:opacity-50">Berikutnya</button>
-                </div>
+            @if ($daftarLink->total())
+                @include('livewire.portal.partials.sicatur-halaman', ['p' => $daftarLink, 'nama' => 'lh'])
             @endif
         </section>
     @endif
@@ -244,6 +246,67 @@
                 @if ($laporanImpor)<p class="rounded-lg bg-bps-green-50 px-3 py-2 text-sm text-bps-green-700">{{ $laporanImpor }}</p>@endif
                 <p class="text-xs text-navy-500">Kode klasifikasi tersimpan: {{ \App\Models\SicaturKlasifikasi::count() }}.</p>
             </form>
+
+            <div class="card space-y-3 p-5 sm:p-6 lg:col-span-2">
+                <h2 class="text-lg font-medium">Impor register surat (riwayat nomor)</h2>
+                <p class="text-sm text-navy-600">Untuk file register per jenis, mis. <b>Surat_Tugas_2026_…xlsx</b>, <b>Surat_Keputusan_2026_…xlsx</b>, <b>BAST_2026_…xlsx</b>
+                    (sheet <b>NOMOR SURAT</b>, kolom Nomor Surat · Tanggal Surat · Derajat pengamanan · Klasifikasi Arsip · Perihal). Boleh beberapa file sekaligus.</p>
+                <ul class="list-disc pl-5 text-sm text-navy-600">
+                    <li>Nomor, sisipan, klasifikasi, dan tahun dibaca dari <b>Nomor Surat</b>; nomor ditulis persis seperti di register.</li>
+                    <li>Tahun tanggal yang salah ketik (mis. 02/01/2023 di register 2026) disesuaikan. Nomor yang tanggalnya kosong tetap diimpor, <b>tanggalnya dibiarkan kosong</b>.</li>
+                    <li>Aman diulang. Nomor yang pernah diterbitkan lewat PANTAU <b>tidak ditimpa</b>, kecuali dicentang di bawah.</li>
+                </ul>
+                <input type="file" wire:model="regFiles" multiple accept=".xlsx" class="input">
+                @error('regFiles')<p class="error">{{ $message }}</p>@enderror
+                @error('regFiles.*')<p class="error">{{ $message }}</p>@enderror
+                <div wire:loading wire:target="regFiles" class="text-sm text-navy-500">Mengunggah…</div>
+                @if ($regFiles)
+                    <div class="space-y-2">
+                        @foreach ($regFiles as $i => $f)
+                            <div class="flex flex-wrap items-center gap-3 rounded-xl border border-line px-3 py-2" wire:key="rf-{{ $i }}">
+                                <x-icon name="document" class="size-4 text-navy-400" />
+                                <span class="min-w-0 flex-1 truncate text-sm">{{ $f->getClientOriginalName() }}</span>
+                                <select wire:model.live="regJenis.{{ $i }}" class="input !w-auto py-1.5 text-sm">
+                                    @foreach ($jenisList as $k => $j)@if ($k !== 'fp')<option value="{{ $k }}">{{ $j['label'] }}</option>@endif @endforeach
+                                </select>
+                            </div>
+                        @endforeach
+                    </div>
+                    <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model.live="regTimpa" class="rounded border-line text-bps-blue">
+                        Timpa juga nomor yang sudah diterbitkan lewat PANTAU (isi register dianggap benar)</label>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" wire:click="imporRegister(false)" class="btn btn-ghost" wire:loading.attr="disabled" wire:target="imporRegister"><x-icon name="eye" class="size-4" /> Periksa dulu</button>
+                        <button type="button" wire:click="imporRegister(true)" wire:confirm="Impor {{ count($regFiles) }} register sekarang?" class="btn btn-blue" wire:loading.attr="disabled" wire:target="imporRegister">
+                            <span wire:loading.remove wire:target="imporRegister">Impor</span><span wire:loading wire:target="imporRegister">Memproses…</span></button>
+                    </div>
+                @endif
+                @if ($regHasil)
+                    <div class="space-y-2">
+                        <p class="text-sm font-semibold {{ $regSudah ? 'text-bps-green-700' : 'text-navy-700' }}">{{ $regSudah ? 'Impor selesai' : 'Hasil pemeriksaan (belum disimpan)' }}</p>
+                        @foreach ($regHasil as $h)
+                            <div class="rounded-xl border border-line px-4 py-3 text-sm">
+                                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                    <span class="font-medium">{{ $h['label'] }}</span>
+                                    <span class="min-w-0 truncate text-xs text-navy-400" title="{{ $h['file'] }}">{{ $h['file'] }}</span>
+                                </div>
+                                <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                    @foreach ([['Nomor', $h['total'].($h['rentang'] ? ' ('.$h['rentang'][0].'–'.$h['rentang'][1].')' : ''), ''], ['Baru', $h['baru'], ''], ['Diperbarui', $h['diperbarui'], ''], ['Dilewati', $h['dilewati'], $h['dilewati'] ? 'text-amber-700' : '']] as [$lbl, $val, $cls])
+                                        <div class="rounded-lg bg-navy-50/60 px-3 py-2"><p class="text-xs text-navy-500">{{ $lbl }}</p><p class="font-semibold tabular-nums {{ $cls }}">{{ $val }}</p></div>
+                                    @endforeach
+                                </div>
+                                @if ($h['tanpaTanggal'] || $h['diperbaiki'] || $h['masalah'] || $h['konflik'])
+                                    <div class="mt-2 space-y-0.5 text-xs text-navy-600">
+                                        @if ($h['tanpaTanggal'])<p>{{ $h['tanpaTanggal'] }} nomor tanggalnya kosong di register, diimpor tanpa tanggal.</p>@endif
+                                        @if ($h['diperbaiki'])<p>{{ $h['diperbaiki'] }} tahun tanggal disesuaikan.</p>@endif
+                                        @foreach ($h['masalah'] as $m)<p class="text-rose-600">{{ $m }}</p>@endforeach
+                                        @if ($h['konflik'])<details><summary class="cursor-pointer text-amber-700">Nomor yang dilewati ({{ count($h['konflik']) }})</summary>@foreach ($h['konflik'] as $k)<span class="block">{{ $k }}</span>@endforeach</details>@endif
+                                    </div>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
 
             <form wire:submit="simpanPengaturan" class="card space-y-4 p-5 sm:p-6">
                 <h2 class="text-lg font-medium">Buku pedoman & webhook</h2>
@@ -271,7 +334,7 @@
     @if ($hSurat)
         <x-modal :show="true" close="tutupHapus" title="Hapus nomor" width="max-w-[560px]">
             <div class="mb-3 flex flex-col gap-0.5 rounded-[10px] bg-rose-50 px-3.5 py-2.5 text-rose-900">
-                <span class="text-[13px]">{{ Surat::labelJenis($hSurat->jenis) }} · {{ $tgl($hSurat->tanggal) }}</span>
+                <span class="text-[13px]">{{ Surat::labelJenis($hSurat->jenis) }} · {{ $tgl($hSurat->tanggal) ?: 'tanpa tanggal' }}</span>
                 <span class="text-[17px] font-medium tabular-nums break-all">{{ $hSurat->nomorTampil() }}</span>
                 @if ($hSurat->perihal)<span class="text-sm">{{ $hSurat->perihal }}</span>@endif
             </div>
@@ -290,6 +353,24 @@
         </x-modal>
     @endif
 
+    {{-- ===================== Modal: ubah perihal ===================== --}}
+    @if ($eSurat)
+        <x-modal :show="true" close="tutupPerihal" title="Ubah perihal" width="max-w-[600px]">
+            <div class="mb-3 flex flex-col gap-0.5 rounded-[10px] bg-[#d8edf8] px-3.5 py-2.5 text-[#0e3a57]">
+                <span class="text-[13px]">{{ Surat::labelJenis($eSurat->jenis) }} · {{ $tgl($eSurat->tanggal) ?: 'tanpa tanggal' }}</span>
+                <span class="text-[17px] font-medium tabular-nums break-all">{{ $eSurat->nomorTampil() }}</span>
+            </div>
+            <label class="label" for="e-perihal">Perihal</label>
+            <textarea id="e-perihal" wire:model="ePerihal" rows="4" maxlength="2000" class="input @error('ePerihal') input-error @enderror" autofocus></textarea>
+            @error('ePerihal')<p class="error">{{ $message }}</p>@enderror
+            <p class="hint">Nomor surat tidak berubah. Perubahan tercatat di log.</p>
+            <x-slot:footer>
+                <button wire:click="tutupPerihal" class="btn btn-ghost">Batal</button>
+                <button wire:click="simpanPerihal" class="btn btn-blue" wire:loading.attr="disabled" wire:target="simpanPerihal">Simpan</button>
+            </x-slot:footer>
+        </x-modal>
+    @endif
+
     {{-- ===================== Modal: link surat ===================== --}}
     @if ($lSurat)
         <x-modal :show="true" close="tutupLink" title="Link surat" width="max-w-[720px]">
@@ -300,7 +381,7 @@
             <p class="mb-3 text-sm text-navy-500">Periksa isi surat di bawah, lalu tempel link surat yang sudah diunggah.</p>
             <div class="rounded-[10px] bg-[#f3f6fa] px-3 py-2.5">
                 <dl class="grid gap-0.5 text-sm">
-                    <div class="grid gap-x-2.5 sm:grid-cols-[8.5rem_1fr]"><dt class="text-navy-500">Tanggal surat</dt><dd>{{ $tgl($lSurat->tanggal) }}</dd></div>
+                    <div class="grid gap-x-2.5 sm:grid-cols-[8.5rem_1fr]"><dt class="text-navy-500">Tanggal surat</dt><dd>{{ $tgl($lSurat->tanggal) ?: '—' }}</dd></div>
                     <div class="grid gap-x-2.5 sm:grid-cols-[8.5rem_1fr]"><dt class="text-navy-500">Pembuat</dt><dd>{{ $lSurat->pembuat }}</dd></div>
                 </dl>
                 @include('livewire.portal.partials.sicatur-detail', ['s' => $lSurat])

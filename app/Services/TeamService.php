@@ -12,8 +12,8 @@ use Illuminate\Validation\ValidationException;
  * Aturan tim & subtim:
  *  - Subtim bernaung di bawah satu tim utama (satu tingkat saja).
  *  - Ketua subtim wajib anggota tim utamanya.
- *  - Ketua tim utama tidak boleh menjadi anggota/ketua subtim dari tim utamanya
- *    (ia tetap bisa memberi tugas ke subtim & mengintervensi tugasnya).
+ *  - Ketua tim utama boleh menjadi ketua/anggota subtimnya sendiri
+ *    (dan tetap bisa memberi tugas ke subtim & mengintervensi tugasnya).
  *  - Anggota subtim bebas: dari tim utama maupun dari luar tim utama.
  */
 class TeamService
@@ -23,16 +23,8 @@ class TeamService
     {
         if ($team->parent_id) {
             $parent = $team->parent;
-            if ($parent && $parent->leaderIds()->contains($user->id)) {
-                return $user->display_name.' adalah ketua '.$parent->name.', sehingga tidak bisa masuk subtimnya.';
-            }
             if ($role === 'ketua' && $parent && ! $parent->members()->where('users.id', $user->id)->exists()) {
                 return 'Ketua subtim harus anggota '.$parent->name.'.';
-            }
-        } elseif ($role === 'ketua') {
-            $sub = Team::where('parent_id', $team->id)->whereHas('members', fn ($q) => $q->where('users.id', $user->id))->value('name');
-            if ($sub) {
-                return $user->display_name.' masih anggota subtim '.$sub.'. Keluarkan dulu dari subtim sebelum dijadikan ketua '.$team->name.'.';
             }
         }
 
@@ -74,15 +66,10 @@ class TeamService
         if (! $leader) {
             throw ValidationException::withMessages(['subLeader' => 'Pilih ketua subtim.']);
         }
-        $parentLeaders = $parent->leaderIds();
-        if (! $parent->members()->where('users.id', $leader->id)->exists() || $parentLeaders->contains($leader->id)) {
-            throw ValidationException::withMessages(['subLeader' => 'Ketua subtim harus anggota '.$parent->name.' (bukan ketuanya).']);
+        if (! $parent->members()->where('users.id', $leader->id)->exists()) {
+            throw ValidationException::withMessages(['subLeader' => 'Ketua subtim harus anggota atau ketua '.$parent->name.'.']);
         }
         $memberIds = collect($data['member_ids'] ?? [])->map(fn ($i) => (int) $i)->reject(fn ($i) => $i === $leader->id)->unique();
-        $blocked = $memberIds->intersect($parentLeaders);
-        if ($blocked->isNotEmpty()) {
-            throw ValidationException::withMessages(['subMembers' => 'Ketua '.$parent->name.' tidak bisa menjadi anggota subtimnya.']);
-        }
 
         return DB::transaction(function () use ($parent, $data, $sub, $leader, $memberIds) {
             $attrs = [

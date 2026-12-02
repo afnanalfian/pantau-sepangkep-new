@@ -6,10 +6,14 @@
     $images = $items->filter->isImage();
     $others = $cat === 'gambar' ? $items->reject->isImage() : $items;
 @endphp
-<section class="card" x-data="{ over: false }"
+<section class="card {{ $cat === 'gambar' && $allowUpload ? 'focus-visible:outline-2 focus-visible:outline-bps-blue' : '' }}" x-data="{ over: false }"
          @if ($allowUpload)
          x-on:dragover.prevent="over = true" x-on:dragleave.prevent="over = false"
          x-on:drop.prevent="over = false; $wire.uploadMultiple('{{ $prop }}', $event.dataTransfer.files)"
+         @endif
+         @if ($cat === 'gambar' && $allowUpload)
+         tabindex="0" aria-label="Area gambar. Tempelkan gambar dengan Ctrl+V atau Cmd+V."
+         x-on:paste="const images = Array.from($event.clipboardData?.items ?? []).filter(item => item.type.startsWith('image/')).map(item => item.getAsFile()).filter(Boolean); if (images.length) { $event.preventDefault(); $wire.uploadMultiple('{{ $prop }}', images); }"
          @endif
          :class="over && 'ring-2 ring-bps-blue ring-offset-2'">
     <header class="flex flex-wrap items-center gap-3 px-5 pt-4 pb-3">
@@ -37,6 +41,10 @@
             </div>
         @endif
     </header>
+
+    @if ($cat === 'gambar' && $allowUpload)
+        <p class="px-5 pb-3 text-xs text-navy-400">Klik area ini, lalu tekan Ctrl+V atau Cmd+V untuk menempelkan gambar.</p>
+    @endif
 
     <div wire:loading.flex wire:target="{{ $prop }}{{ $folder ? ',uploadFolder' : '' }}" class="mx-5 mb-3 items-center gap-2 rounded-lg bg-bps-blue-50 px-3 py-2 text-xs font-medium text-bps-blue-700">
         <svg class="size-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" class="opacity-25"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3"/></svg>

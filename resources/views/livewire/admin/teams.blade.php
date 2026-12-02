@@ -95,7 +95,7 @@
                     @foreach ($this->mainTeams as $mt)@if ($mt->id !== $editId)<option value="{{ $mt->id }}">Subtim dari {{ $mt->name }}</option>@endif @endforeach
                 </select>
                 @error('parent_id')<p class="error">{{ $message }}</p>@enderror
-                <p class="hint">Ketua subtim harus anggota tim utamanya. Ketua tim utama tidak bisa masuk subtimnya.</p></div>
+                <p class="hint">Ketua subtim harus anggota tim utamanya; ketua tim utama juga boleh menjadi ketua subtim.</p></div>
         </form>
         <x-slot:footer>
             <button wire:click="$set('showForm', false)" class="btn btn-ghost">Batal</button>

@@ -46,7 +46,7 @@
 
     {{-- Form subtim --}}
     <x-modal :show="(bool) $subParentId" close="closeSub" width="max-w-2xl" :title="$subEditId ? 'Ubah subtim' : 'Subtim baru'"
-             subtitle="Subtim tetap bertanggung jawab ke tim utama. Ketua subtim dipilih dari anggota tim utama; anggotanya boleh dari tim mana pun.">
+             subtitle="Subtim tetap bertanggung jawab ke tim utama. Ketua subtim dipilih dari anggota tim utama (ketua tim utama juga boleh); anggotanya boleh dari tim mana pun.">
         <div class="grid gap-4 sm:grid-cols-2">
             <div class="sm:col-span-2"><label class="label">Nama subtim</label>
                 <input wire:model="subName" class="input @error('subName') input-error @enderror" placeholder="mis. Tim Statistik Harga">

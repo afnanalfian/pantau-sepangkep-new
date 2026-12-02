@@ -209,15 +209,6 @@ class Teams extends Component
 
             return;
         }
-        if ($parent && $this->editId) {
-            $t = Team::with('members')->findOrFail($this->editId);
-            $leaders = $parent->leaderIds();
-            if ($t->members->pluck('id')->intersect($leaders)->isNotEmpty()) {
-                $this->addError('parent_id', 'Ketua '.$parent->name.' masih menjadi anggota tim ini.');
-
-                return;
-            }
-        }
 
         if ($this->editId) {
             Team::findOrFail($this->editId)->update(['name' => $this->name, 'color' => $this->color, 'description' => $this->description, 'parent_id' => $this->parent_id ?: null]);

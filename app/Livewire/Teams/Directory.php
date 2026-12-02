@@ -94,7 +94,7 @@ class Directory extends Component
         $this->toast('Subtim dihapus. Tugasnya dipindahkan ke '.$sub->parent?->name.'.');
     }
 
-    /** Calon ketua subtim: anggota tim utama selain ketuanya. */
+    /** Calon ketua subtim: anggota tim utama, termasuk ketuanya. */
     #[Computed]
     public function leaderOptions()
     {
@@ -102,17 +102,17 @@ class Directory extends Component
             return collect();
         }
 
-        return Team::find($this->subParentId)->members()->wherePivot('role', '!=', 'ketua')->where('is_active', true)->get();
+        return Team::find($this->subParentId)->members()->where('is_active', true)->get();
     }
 
-    /** Calon anggota subtim: seluruh pegawai aktif kecuali ketua tim utama. */
+    /** Calon anggota subtim: seluruh pegawai aktif selain ketua subtim yang dipilih. */
     #[Computed]
     public function memberOptions()
     {
         if (! $this->subParentId) {
             return collect();
         }
-        $exclude = Team::find($this->subParentId)->leaderIds()->push($this->subLeader)->filter()->all();
+        $exclude = array_filter([$this->subLeader]);
         $q = User::pegawai()->with('teams')->whereNotIn('id', $exclude)->orderByRaw('COALESCE(name, username)');
         if ($this->subSearch !== '') {
             $w = '%'.$this->subSearch.'%';

@@ -118,22 +118,36 @@ class Index extends Component
         $data['jam'] = $data['jam'] ?: null;
 
         if ($this->editId) {
-            PresensiKegiatan::findOrFail($this->editId)->update($data);
+            $k = PresensiKegiatan::findOrFail($this->editId);
+            if ($data['jam'] && $k->jam && substr($k->jam, 0, 5) === $data['jam']) {
+                $data['jam'] = $k->jam; // "07:30" vs "07:30:00" bukan perubahan
+            }
+            $k->fill($data);
+            $jadwalBerubah = $k->isDirty(['tanggal', 'jam', 'tempat', 'jenis']) && ! $k->tanggal->lt(today());
+            $k->save();
+            if ($jadwalBerubah) {
+                $k->beritahuSemua('Perubahan jadwal '.mb_strtolower($k->jenisLabel()), Auth::id());
+            }
             $this->showForm = false;
             unset($this->kegiatans);
-            $this->toast('Kegiatan diperbarui.');
+            $this->toast('Kegiatan diperbarui.'.($jadwalBerubah ? ' Pegawai diberi tahu perubahan jadwalnya.' : ''));
 
             return;
         }
 
         $k = PresensiKegiatan::create($data + ['created_by' => Auth::id()]);
-        $this->toast(PresensiKegiatan::JENIS[$k->jenis]['label'].' dibuat. Silakan centang kehadiran.');
+        $k->beritahuSemua($k->jenisLabel().' baru: '.$k->nama, Auth::id());
+        $this->toast($k->jenisLabel().' dibuat dan diberitahukan ke semua pegawai. Silakan centang kehadiran.');
 
         return $this->redirectRoute('presensi.show', $k, navigate: true);
     }
 
     public function delete(): void
     {
+        $k = PresensiKegiatan::find($this->confirmDeleteId);
+        if ($k && ! $k->tanggal->lt(today())) {
+            $k->beritahuSemua($k->jenisLabel().' dibatalkan: '.$k->nama, Auth::id());
+        }
         PresensiKegiatan::whereKey($this->confirmDeleteId)->delete();
         $this->confirmDeleteId = null;
         unset($this->kegiatans, $this->rekap);

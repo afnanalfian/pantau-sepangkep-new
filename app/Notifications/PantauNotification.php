@@ -27,6 +27,7 @@ class PantauNotification extends Notification
         'escalation' => ['icon' => 'alert', 'color' => 'rose'],
         'cc' => ['icon' => 'mail', 'color' => 'slate'],
         'info' => ['icon' => 'bell', 'color' => 'blue'],
+        'agenda' => ['icon' => 'calendar', 'color' => 'orange'],
     ];
 
     public function __construct(

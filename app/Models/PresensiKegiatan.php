@@ -36,6 +36,23 @@ class PresensiKegiatan extends Model
         return $this->belongsTo(User::class, 'created_by')->withTrashed();
     }
 
+    /** Waktu ringkas: "Kamis, 3 Des 2026 · 07.30 · Halaman kantor" */
+    public function waktuTempat(): string
+    {
+        return tgl($this->tanggal, 'l, j M Y').($this->jam ? ' · '.str_replace(':', '.', substr($this->jam, 0, 5)) : '').($this->tempat ? ' · '.$this->tempat : '');
+    }
+
+    /** Kirim notifikasi agenda (apel/rapat) ke seluruh pegawai aktif, kecuali pelaku. Dikirim setelah respons agar halaman tidak menunggu. */
+    public function beritahuSemua(string $judul, ?int $kecualiId = null): void
+    {
+        $notif = new \App\Notifications\PantauNotification('agenda', $judul, $this->nama.' · '.$this->waktuTempat(),
+            route('calendar', ['month' => $this->tanggal->format('Y-m'), 'agenda' => $this->id]), null, $kecualiId);
+        dispatch(function () use ($notif, $kecualiId) {
+            $users = User::pegawai()->when($kecualiId, fn ($q) => $q->whereKeyNot($kecualiId))->get();
+            \Illuminate\Support\Facades\Notification::send($users, $notif);
+        })->afterResponse();
+    }
+
     public function jenisLabel(): string
     {
         return self::JENIS[$this->jenis]['label'] ?? $this->jenis;

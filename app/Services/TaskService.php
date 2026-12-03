@@ -83,10 +83,6 @@ class TaskService
                     ));
                 }
 
-                // Tembusan ke ketua tim asal (disposisi pimpinan / penugasan lintas tim)
-                $this->sendCarbonCopy($task, $assignee, $actor);
-                $this->notifyMainLeaders($task, $actor, 'cc', 'Tugas baru di '.($task->team?->name ?? 'tim').': '.$assignee->display_name);
-
                 $tasks->push($task);
             }
 
@@ -128,7 +124,6 @@ class TaskService
             $this->notifyWorkers($task, PantauNotification::forTask('assigned', $task,
                 'Tugas bersama dari '.$actor->display_name,
                 $task->title.' · dikerjakan bersama '.$users->count().' orang'.($task->due_date ? ' · deadline '.$task->due_date->translatedFormat('d M Y') : ''), $actor), $actor->id);
-            $this->notifyMainLeaders($task, $actor, 'cc', 'Tugas bersama baru di '.($task->team?->name ?? 'tim'));
 
             return $task;
         });
@@ -181,7 +176,6 @@ class TaskService
                         'Tugas untuk '.$team->name.' dari '.$actor->display_name,
                         $task->title.' · kerjakan sendiri atau teruskan ke anggota'.($task->due_date ? ' · deadline '.$task->due_date->translatedFormat('d M Y') : ''), $actor));
                 }
-                $this->notifyMainLeaders($task, $actor, 'cc', 'Tugas baru untuk '.$team->name);
                 $out->push($task);
             }
 
@@ -365,7 +359,6 @@ class TaskService
         if (! $auto) {
             $task->assignee->notify(PantauNotification::forTask('approved', $task, 'Pengajuan tugas mandiri disetujui', null, $actor));
         }
-        $this->notifyMainLeaders($task, $actor, 'cc', 'Tugas mandiri disetujui: '.$task->assignee->display_name);
     }
 
     /**
@@ -947,7 +940,6 @@ class TaskService
             $this->notifyWorkers($task, PantauNotification::forTask('approved', $task,
                 'Tugas disetujui & dinyatakan selesai', $task->title, $actor), $actor->id);
         }
-        $this->notifyMainLeaders($task, $actor, 'approved', 'Tugas selesai: '.$task->workers()->pluck('display_name')->join(', '));
 
         // Jika semua sub-tugas selesai, beri tahu pemegang tugas induk
         if ($task->parent_id) {
@@ -1000,27 +992,6 @@ class TaskService
         }
     }
 
-    /**
-     * Ketua tim utama wajib mengetahui tugas yang dibuat & diselesaikan di timnya dan subtimnya.
-     * Tidak dikirim ke pelaku, pelaksana, pemberi tugas, atau verifikator (mereka sudah mendapat notifikasi sendiri).
-     */
-    private function notifyMainLeaders(Task $task, ?User $actor, string $kind, string $title): void
-    {
-        if (! $task->team_id) {
-            return;
-        }
-        $team = Team::with(['parent.leaders', 'leaders'])->find($task->team_id);
-        $main = $team?->parent ?? $team;
-        if (! $main) {
-            return;
-        }
-        $skip = array_filter(array_merge($task->workerIds(), [$actor?->id, $task->creator_id, $task->verifier_id]));
-        $to = $main->leaders->reject(fn ($l) => in_array($l->id, $skip));
-        if ($to->isNotEmpty()) {
-            Notification::send($to, PantauNotification::forTask($kind, $task, $title, $task->code.' · '.$task->title, $actor));
-        }
-    }
-
     private function ensureVerifier(Task $task, User $actor): void
     {
         if (! $this->canVerify($task, $actor)) {
@@ -1034,26 +1005,5 @@ class TaskService
         $shared = $actor->ledTeamIds()->intersect($assigneeTeams)->first();
 
         return $shared ?? $actor->ledTeamIds()->first() ?? $assigneeTeams->first();
-    }
-
-    private function sendCarbonCopy(Task $task, User $assignee, User $actor): void
-    {
-        if ($assignee->id === $actor->id) {
-            return;
-        }
-        $leaders = $assignee->teams()->with('leaders')->get()
-            ->flatMap->leaders
-            ->unique('id')
-            ->reject(fn ($l) => in_array($l->id, [$actor->id, $assignee->id]));
-
-        // Hanya kirim tembusan jika pemberi tugas bukan ketua tim dari pegawai tsb.
-        $actorLeadsAssignee = $assignee->teams()->pluck('teams.id')->intersect($actor->ledTeamIds())->isNotEmpty();
-        if ($actorLeadsAssignee || $leaders->isEmpty()) {
-            return;
-        }
-
-        Notification::send($leaders, PantauNotification::forTask('cc', $task,
-            'Tembusan: '.$actor->display_name.' memberi tugas ke '.$assignee->display_name,
-            $task->title.($task->due_date ? ' · deadline '.$task->due_date->format('d/m/Y') : ''), $actor));
     }
 }

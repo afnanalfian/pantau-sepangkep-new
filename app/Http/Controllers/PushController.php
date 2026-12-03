@@ -17,6 +17,11 @@ class PushController extends Controller
             'contentEncoding' => 'nullable|string|max:20',
         ]);
 
+        // Satu perangkat hanya untuk satu akun: bila sebelumnya dipakai akun lain (HP/laptop bergantian),
+        // langganan lama dilepas agar notifikasi akun lain tidak ikut masuk ke perangkat ini.
+        \App\Models\PushSubscription::where('endpoint_hash', hash('sha256', $data['endpoint']))
+            ->where('user_id', '!=', $request->user()->id)->delete();
+
         $request->user()->pushSubscriptions()->updateOrCreate(
             ['endpoint_hash' => hash('sha256', $data['endpoint'])],
             [

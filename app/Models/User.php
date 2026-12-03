@@ -234,7 +234,7 @@ class User extends Authenticatable
             return User::active()->orderBy('name')->get();
         }
 
-        // Ketua tim: anggota timnya sendiri + lintas tim (dengan tembusan ke ketua asal)
+        // Ketua tim: anggota timnya sendiri + lintas tim
         return User::active()->orderBy('name')->get();
     }
 

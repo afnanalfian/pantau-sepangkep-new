@@ -50,7 +50,7 @@ Route::middleware(['auth', 'account'])->group(function () {
     });
 
     // Pemantauan
-    Route::get('/beban-kerja', Livewire\Monitoring\Workload::class)->name('workload')->middleware('role:monitor');
+    Route::get('/beban-kerja', Livewire\Monitoring\Workload::class)->name('workload'); // semua pegawai
     Route::middleware('role:matriks')->group(function () {
         Route::get('/matriks', Livewire\Monitoring\Matriks::class)->name('matriks');
         Route::get('/matriks/excel', [MatriksExportController::class, 'excel'])->name('matriks.excel');

@@ -91,7 +91,7 @@
                     <table class="w-full min-w-[560px] text-sm">
                         <thead class="table-head"><tr>
                             <th class="px-5 py-2.5">Bulan</th><th class="px-3 py-2.5 text-right">Tugas</th><th class="px-3 py-2.5 text-right">Apel</th>
-                            <th class="px-3 py-2.5 text-right">Rapat</th><th class="px-3 py-2.5 text-right">Nilai</th><th class="px-3 py-2.5 text-right">Potongan</th><th class="px-5 py-2.5"></th></tr></thead>
+                            <th class="px-3 py-2.5 text-right">Rapat</th><th class="px-3 py-2.5 text-right">Nilai</th><th class="px-3 py-2.5 text-right">TK diterima</th><th class="px-5 py-2.5"></th></tr></thead>
                         <tbody class="divide-y divide-line">
                             @foreach ($riwayat as $h)
                                 <tr>
@@ -100,7 +100,7 @@
                                     <td class="px-3 py-2.5 text-right"><x-pct :value="$h['apel_pct']" :num="$h['apel_hadir']" :den="$h['apel_wajib']" /></td>
                                     <td class="px-3 py-2.5 text-right"><x-pct :value="$h['rapat_pct']" :num="$h['rapat_hadir']" :den="$h['rapat_wajib']" /></td>
                                     <td class="px-3 py-2.5 text-right"><x-pct :value="$h['nilai']" /></td>
-                                    <td class="px-3 py-2.5 text-right"><x-potongan :value="$h['potongan']" /></td>
+                                    <td class="px-3 py-2.5 text-right"><x-potongan :value="$h['potongan']" prefix="" /></td>
                                     <td class="px-5 py-2.5 text-right"><a href="{{ route('profile.matriks', $h['bulan']->format('Y-m')) }}" class="btn btn-quiet p-1.5" title="Unduh PDF"><x-icon name="download" class="size-4" /></a></td>
                                 </tr>
                             @endforeach

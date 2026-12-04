@@ -904,9 +904,15 @@ class TaskService
         // Atasan langsung ketua: ketua tim utama bila subtim, selain itu pimpinan
         $upper = fn () => $team?->parent?->leaders->first(fn ($l) => $l->id !== $assignee->id) ?? User::primaryPimpinan($assignee->id);
 
+        $subLeader = $team?->parent_id && ! $assignee->isLeaderOf($team->id)
+            ? $team->leaders->first(fn ($l) => $l->id !== $assignee->id) : null;
+
         if ($task->type === 'mandiri') {
             $leader = $team?->leaders->first(fn ($l) => $l->id !== $assignee->id);
             $verifier = ($assignee->isLeaderOf($task->team_id) || ! $leader) ? $upper() : $leader;
+        } elseif ($subLeader) {
+            // Tugas di subtim (dari ketua tim utama, pimpinan, atau diteruskan): cukup diverifikasi ketua subtim
+            $verifier = $subLeader;
         } elseif ($task->creator_id !== $task->assignee_id) {
             $verifier = User::find($task->creator_id);
         } else {

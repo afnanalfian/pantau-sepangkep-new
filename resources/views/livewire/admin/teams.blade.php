@@ -1,5 +1,5 @@
 <div>
-    <x-page-header title="Kelola tim" subtitle="Seret pegawai dari daftar kiri ke kolom tim. Klik bintang untuk menetapkan ketua tim. Subtim ditampilkan setelah tim utamanya.">
+    <x-page-header title="Kelola tim" subtitle="Seret pegawai dari daftar kiri ke kolom tim, atau klik “Pilih anggota” untuk mencentang pegawai. Klik bintang untuk menetapkan ketua tim. Subtim ditampilkan setelah tim utamanya.">
         <x-slot:actions>
             <div class="flex rounded-xl bg-navy-50 p-1" title="Perilaku saat menyeret antar tim">
                 <button wire:click="$set('mode', 'move')" class="tab {{ $mode === 'move' ? 'active' : '' }}">Pindahkan</button>
@@ -74,10 +74,48 @@
                             <div wire:sort:ignore class="grid h-24 place-items-center rounded-xl border-2 border-dashed border-navy-100 text-xs text-navy-300">Seret pegawai ke sini</div>
                         @endforelse
                     </div>
+                    <div class="border-t border-line p-2">
+                        <button wire:click="bukaPilih({{ $team->id }})" class="btn btn-sm w-full bg-white text-navy-700 ring-[1.5px] ring-line ring-inset hover:bg-navy-50"><x-icon name="check-circle" class="size-4" /> Pilih anggota (ceklis)</button>
+                    </div>
                 </section>
             @endforeach
         </div>
     </div>
+
+    {{-- Pilih anggota dengan ceklis --}}
+    @if ($pilihTeamId)
+        @php $pt = $this->teams->firstWhere('id', $pilihTeamId); $kand = $this->pilihKandidat; $terpilihTampil = $kand->whereIn('id', array_map('intval', $pilih))->count(); @endphp
+        <x-modal :show="true" close="tutupPilih" :title="'Pilih anggota · '.($pt?->name ?? '')" width="max-w-[640px]">
+            <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <input wire:model.live.debounce.250ms="pilihSearch" type="search" placeholder="Cari nama / jabatan…" class="input flex-1 py-2" aria-label="Cari pegawai">
+                <label class="flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm font-medium">
+                    <input type="checkbox" class="checkbox" @checked($kand->count() && $terpilihTampil === $kand->count())
+                           wire:click="pilihSemua({{ $kand->count() && $terpilihTampil === $kand->count() ? 'false' : 'true' }})">
+                    Centang semua{{ $pilihSearch ? ' (hasil cari)' : '' }}
+                </label>
+            </div>
+            <p class="mb-2 text-xs text-navy-500">{{ count($pilih) }} pegawai dicentang. Pegawai yang dicentang menjadi anggota; yang tidak dicentang dikeluarkan dari tim ini. Ketua tim tetap ditandai bintang.</p>
+            <div class="max-h-[50vh] divide-y divide-line overflow-y-auto rounded-xl border border-line">
+                @forelse ($kand as $p)
+                    @php $isKetua = $pt?->members->firstWhere('id', $p->id)?->pivot->role === 'ketua'; $lain = $p->teams->where('id', '!=', $pilihTeamId)->pluck('name'); @endphp
+                    <label wire:key="pl-{{ $p->id }}" class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-navy-50/60">
+                        <input type="checkbox" class="checkbox" value="{{ $p->id }}" wire:model.live="pilih">
+                        <x-avatar :user="$p" size="xs" />
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate text-sm font-medium">{{ $p->display_name }} @if ($isKetua)<span class="text-bps-orange" title="Ketua tim">★</span>@endif</span>
+                            <span class="block truncate text-xs text-navy-500">{{ $lain->isNotEmpty() ? $lain->join(', ') : 'Belum punya tim lain' }}</span>
+                        </span>
+                    </label>
+                @empty
+                    <p class="px-3 py-6 text-center text-sm text-navy-500">Pegawai tidak ditemukan.</p>
+                @endforelse
+            </div>
+            <x-slot:footer>
+                <button wire:click="tutupPilih" class="btn btn-ghost">Batal</button>
+                <button wire:click="simpanPilih" class="btn btn-blue" wire:loading.attr="disabled" wire:target="simpanPilih">Simpan anggota</button>
+            </x-slot:footer>
+        </x-modal>
+    @endif
 
     <x-modal :show="$showForm" close="$set('showForm', false)" :title="$editId ? 'Ubah tim' : 'Tim baru'">
         <form wire:submit="save" id="team-form" class="space-y-4">

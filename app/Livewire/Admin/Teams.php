@@ -33,6 +33,13 @@ class Teams extends Component
 
     public ?int $confirmDeleteId = null;
 
+    // ---- Pilih anggota dengan ceklis ----
+    public ?int $pilihTeamId = null;
+
+    public array $pilih = [];
+
+    public string $pilihSearch = '';
+
     #[Computed]
     public function teams()
     {
@@ -124,6 +131,72 @@ class Teams extends Component
         }
         $this->toast($user->display_name.' → '.$target->name);
         $this->refreshData();
+    }
+
+    /* ---------------------------------------------------------- Ceklis anggota */
+
+    #[Computed]
+    public function pilihKandidat()
+    {
+        return User::pegawai()->with('teams:id,name')
+            ->when($this->pilihSearch, fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$this->pilihSearch}%")->orWhere('username', 'like', "%{$this->pilihSearch}%")->orWhere('jabatan', 'like', "%{$this->pilihSearch}%")))
+            ->orderByRaw('COALESCE(name, username)')->get();
+    }
+
+    public function bukaPilih(int $teamId): void
+    {
+        $team = Team::findOrFail($teamId);
+        $this->pilihTeamId = $team->id;
+        $this->pilihSearch = '';
+        $this->pilih = $team->members()->pluck('users.id')->map(fn ($i) => (string) $i)->all();
+    }
+
+    public function tutupPilih(): void
+    {
+        $this->reset(['pilihTeamId', 'pilih', 'pilihSearch']);
+    }
+
+    /** Centang semua pegawai yang sedang tampil (sesuai pencarian). */
+    public function pilihSemua(bool $on = true): void
+    {
+        $tampil = $this->pilihKandidat->pluck('id')->map(fn ($i) => (string) $i);
+        $this->pilih = $on
+            ? collect($this->pilih)->merge($tampil)->unique()->values()->all()
+            : collect($this->pilih)->diff($tampil)->values()->all();
+    }
+
+    public function simpanPilih(): void
+    {
+        $team = Team::with('members')->findOrFail($this->pilihTeamId);
+        $svc = app(\App\Services\TeamService::class);
+        $now = $team->members->pluck('id')->map(fn ($i) => (int) $i);
+        $want = collect($this->pilih)->map(fn ($i) => (int) $i)->unique();
+        $masuk = 0;
+        $keluar = 0;
+        $gagal = [];
+
+        foreach (User::whereIn('id', $want->diff($now))->get() as $u) {
+            if ($err = $svc->membershipError($team, $u)) {
+                $gagal[] = $err;
+
+                continue;
+            }
+            $team->members()->attach($u->id, ['role' => 'anggota', 'sort_order' => $now->count() + $masuk]);
+            $masuk++;
+        }
+        foreach (User::whereIn('id', $now->diff($want))->get() as $u) {
+            if ($err = $svc->removalError($team, $u)) {
+                $gagal[] = $err;
+
+                continue;
+            }
+            $team->members()->detach($u->id);
+            $keluar++;
+        }
+
+        $this->tutupPilih();
+        $this->refreshData();
+        $this->toast($team->name.': '.$masuk.' ditambahkan, '.$keluar.' dikeluarkan.'.($gagal ? ' '.count($gagal).' tidak bisa diubah – '.$gagal[0] : ''), $gagal ? 'error' : 'success');
     }
 
     public function toggleLeader(int $teamId, int $userId): void

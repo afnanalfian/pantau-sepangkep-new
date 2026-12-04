@@ -43,7 +43,7 @@ class MatriksExportController extends Controller
             $r['apel_hadir'], $r['apel_wajib'], $r['apel_pct'] ?? '–',
             $r['rapat_hadir'], $r['rapat_wajib'], $r['rapat_pct'] ?? '–',
             $r['nilai'],
-            $r['potongan'],
+            round(100 - $r['potongan'], 2),
         ]);
 
         return Spreadsheet::download(
@@ -51,11 +51,11 @@ class MatriksExportController extends Controller
             'Matriks '.$month->format('m-Y'),
             ['No', 'NIP', 'Nama', 'Jabatan', 'Tim', 'Tugas Selesai', 'Tugas Total', 'Penyelesaian Tugas (%)',
                 'Apel Hadir', 'Apel Wajib', 'Kehadiran Apel (%)', 'Rapat Hadir', 'Rapat Wajib', 'Kehadiran Rapat (%)',
-                'Nilai Akhir (%)', 'Potongan TK (%)'],
+                'Nilai Akhir (%)', 'TK Diterima (%)'],
             $data,
-            'Matriks Kinerja & Potongan Tunjangan Kinerja – '.WorkingDays::monthName($month),
+            'Matriks Kinerja & Tunjangan Kinerja – '.WorkingDays::monthName($month),
             Settings::get('office_name').' · Bobot tugas '.$w['tugas'].', apel '.$w['apel'].', rapat '.$w['rapat'].
-            ' · Potongan: 100% = 0%, >'.Settings::get('batas_potongan', 80).'% = '.Settings::get('potongan_ringan', 1).'%, ≤'.Settings::get('batas_potongan', 80).'% = '.Settings::get('potongan_berat', 2).'%'
+            ' · TK diterima: nilai 100% = 100%, >'.Settings::get('batas_potongan', 80).'% = '.(100 - (float) Settings::get('potongan_ringan', 1)).'%, ≤'.Settings::get('batas_potongan', 80).'% = '.(100 - (float) Settings::get('potongan_berat', 2)).'%'
         );
     }
 

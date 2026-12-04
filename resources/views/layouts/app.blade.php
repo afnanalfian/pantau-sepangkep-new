@@ -16,7 +16,7 @@
     ];
     $monitorNav = array_values(array_filter([
         $me->canMatriks() ? ['Matriks Kinerja & TK', 'matriks', 'chart'] : null,
-        $me->canMonitor() ? ['Beban Kerja', 'workload', 'gauge'] : null,
+        ['Beban Kerja', 'workload', 'gauge'],
         $me->canPresensi() ? ['Presensi Apel & Rapat', 'presensi.index', 'check-circle'] : null,
     ]));
     $adminNav = [

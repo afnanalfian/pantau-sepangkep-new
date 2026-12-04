@@ -29,7 +29,8 @@ use Illuminate\Support\Collection;
  *     (ketua tim utama: termasuk seluruh subtimnya). Tugas anggota yang tidak selesai ikut mengurangi nilai ketua.
  *
  *  Nilai akhir = Σ(bobot × persentase) ÷ Σ bobot   (komponen tanpa data tidak ikut dihitung)
- *  Potongan TK : 100% → 0% · > batas (80%) → 1% · ≤ batas → 2%
+ *  Potongan TK : 100% → 0% · > batas (80%) → 1% · ≤ batas → 2%  (ditampilkan sebagai TK diterima: 100% / 99% / 98%)
+ *  Pegawai tanpa tugas sama sekali di bulan itu: penyelesaian tugas = 0%.
  */
 class KinerjaService
 {
@@ -68,6 +69,12 @@ class KinerjaService
             : (float) Settings::get('potongan_berat', 2);
     }
 
+    /** Persentase TK yang diterima = 100% − potongan (mis. potongan 2% → 98%). */
+    public static function tkDiterima(float $nilai): float
+    {
+        return round(100 - self::potongan($nilai), 2);
+    }
+
     /**
      * @param  Collection<int, User>  $users
      * @return Collection<int, array> keyed by user id
@@ -96,7 +103,8 @@ class KinerjaService
             $r = $presensi[$u->id]['rapat'] ?? ['wajib' => 0, 'hadir' => 0, 'izin' => 0];
 
             $pct = fn ($num, $den) => $den > 0 ? round($num / $den * 100, 2) : null;
-            $pTugas = $pct($t['selesai'], $t['total']);
+            // Tidak punya tugas sama sekali di bulan ini → penyelesaian tugas 0%
+            $pTugas = $t['items']->isEmpty() ? 0.0 : $pct($t['selesai'], $t['total']);
             $pApel = $pct($a['hadir'], $a['wajib']);
             $pRapat = $pct($r['hadir'], $r['wajib']);
 
@@ -142,6 +150,7 @@ class KinerjaService
                 'rapat_wajib' => $r['wajib'], 'rapat_hadir' => $r['hadir'], 'rapat_izin' => $r['izin'], 'rapat_pct' => $pRapat,
                 'nilai' => $nilai,
                 'potongan' => self::potongan($nilai),
+                'tk' => self::tkDiterima($nilai),
                 'final' => ! $isCurrent,
                 'aktif' => $act['aktif'],
                 'terlambat' => $act['terlambat'],

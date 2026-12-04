@@ -1,6 +1,6 @@
 @php $rk = $this->ringkasan; @endphp
 <div>
-    <x-page-header title="Matriks kinerja & potongan TK" subtitle="Penyelesaian tugas, kehadiran apel, dan kehadiran rapat per pegawai. Dasar perhitungan potongan tunjangan kinerja.">
+    <x-page-header title="Matriks kinerja & TK" subtitle="Penyelesaian tugas, kehadiran apel, dan kehadiran rapat per pegawai. Dasar perhitungan tunjangan kinerja yang diterima.">
         <x-slot:actions>
             <input type="month" wire:model.live="month" class="input w-auto py-2" aria-label="Bulan">
             <a href="{{ route('matriks.excel', ['bulan' => $month, 'tim' => $team]) }}" class="btn btn-green"><x-icon name="download" class="size-4" /> Excel</a>
@@ -22,7 +22,7 @@
             <p class="mt-1 text-3xl font-extrabold">{{ $rk['rata'] !== null ? rtrim(rtrim(number_format($rk['rata'], 2, ',', '.'), '0'), ',').'%' : '–' }}</p>
             <p class="text-xs text-navy-500">{{ $rk['pegawai'] }} pegawai</p>
         </div>
-        @foreach ([['0', 'Tidak dipotong', $rk['p0'], 'bg-bps-green'], ['1', 'Potong '.\App\Support\Settings::get('potongan_ringan', 1).'%', $rk['p1'], 'bg-amber-400'], ['2', 'Potong '.\App\Support\Settings::get('potongan_berat', 2).'%', $rk['p2'], 'bg-rose-500']] as [$k, $l, $n, $c])
+        @foreach ([['0', 'TK diterima 100%', $rk['p0'], 'bg-bps-green'], ['1', 'TK diterima '.(100 - (float) \App\Support\Settings::get('potongan_ringan', 1)).'%', $rk['p1'], 'bg-amber-400'], ['2', 'TK diterima '.(100 - (float) \App\Support\Settings::get('potongan_berat', 2)).'%', $rk['p2'], 'bg-rose-500']] as [$k, $l, $n, $c])
             <button wire:click="$set('potongan', '{{ $potongan === $k ? '' : $k }}')" class="card flex items-center gap-3 p-4 text-left transition {{ $potongan === $k ? 'ring-2 ring-navy-900' : 'hover:border-navy-300' }}">
                 <span class="slant h-10 w-3 {{ $c }}"></span>
                 <span><span class="block text-3xl font-extrabold">{{ $n }}</span><span class="text-xs text-navy-500">{{ $l }}</span></span>
@@ -52,7 +52,7 @@
                         <th class="px-3 py-3 text-right">Apel</th>
                         <th class="px-3 py-3 text-right">Rapat</th>
                         <th class="px-3 py-3 text-right">Nilai akhir</th>
-                        <th class="px-5 py-3 text-right">Potongan TK</th>
+                        <th class="px-5 py-3 text-right">TK diterima</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-line">
@@ -72,7 +72,7 @@
                             <td class="px-3 py-3 text-right"><x-pct :value="$r['apel_pct']" :num="$r['apel_hadir']" :den="$r['apel_wajib']" /></td>
                             <td class="px-3 py-3 text-right"><x-pct :value="$r['rapat_pct']" :num="$r['rapat_hadir']" :den="$r['rapat_wajib']" /></td>
                             <td class="px-3 py-3 text-right text-base"><x-pct :value="$r['nilai']" /></td>
-                            <td class="px-5 py-3 text-right"><x-potongan :value="$r['potongan']" /></td>
+                            <td class="px-5 py-3 text-right"><x-potongan :value="$r['potongan']" prefix="" /></td>
                         </tr>
                     @empty
                         <tr><td colspan="6"><x-empty icon="chart" title="Belum ada pegawai" text="Pastikan pegawai sudah aktif dan masuk tim." /></td></tr>
@@ -82,7 +82,7 @@
         </div>
         <p class="border-t border-line px-5 py-3 text-xs leading-relaxed text-navy-500">
             Tanda “–” berarti tidak ada data pada komponen itu (mis. tidak ada rapat), sehingga komponen tersebut tidak ikut dihitung.
-            Potongan: nilai 100% tidak dipotong · di atas {{ \App\Support\Settings::get('batas_potongan', 80) }}% dipotong {{ \App\Support\Settings::get('potongan_ringan', 1) }}% · {{ \App\Support\Settings::get('batas_potongan', 80) }}% ke bawah dipotong {{ \App\Support\Settings::get('potongan_berat', 2) }}%. Klik baris untuk melihat rinciannya.
+            TK diterima: nilai 100% → 100% · di atas {{ \App\Support\Settings::get('batas_potongan', 80) }}% → {{ 100 - (float) \App\Support\Settings::get('potongan_ringan', 1) }}% · {{ \App\Support\Settings::get('batas_potongan', 80) }}% ke bawah → {{ 100 - (float) \App\Support\Settings::get('potongan_berat', 2) }}%. Pegawai tanpa tugas sama sekali: penyelesaian tugas 0%. Klik baris untuk melihat rinciannya.
         </p>
     </div>
 

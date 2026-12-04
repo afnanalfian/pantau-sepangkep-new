@@ -34,7 +34,7 @@
     <tr>
         <td style="width:46px">@if (is_file($logo))<img src="{{ $logo }}" style="width:40px">@endif</td>
         <td>
-            <h1>Matriks Kinerja &amp; Potongan Tunjangan Kinerja</h1>
+            <h1>Matriks Kinerja &amp; Tunjangan Kinerja</h1>
             <div class="sub">{{ \App\Support\Settings::get('office_name') }} · Periode {{ bulan_tahun($month) }}
                 @unless ($final)<span class="draft"> · SEMENTARA (bulan berjalan)</span>@endunless</div>
         </td>
@@ -50,7 +50,7 @@
             <th colspan="2">Penyelesaian tugas ({{ $w['tugas'] + 0 }})</th>
             <th colspan="2">Kehadiran apel ({{ $w['apel'] + 0 }})</th>
             <th colspan="2">Kehadiran rapat ({{ $w['rapat'] + 0 }})</th>
-            <th rowspan="2">Nilai akhir</th><th rowspan="2">Potongan TK</th>
+            <th rowspan="2">Nilai akhir</th><th rowspan="2">TK diterima</th>
         </tr>
         <tr><th>Selesai</th><th>%</th><th>Hadir</th><th>%</th><th>Hadir</th><th>%</th></tr>
     </thead>
@@ -68,7 +68,7 @@
                 <td class="c">{{ $r['rapat_hadir'] }}/{{ $r['rapat_wajib'] }}</td>
                 <td class="r {{ $cls($r['rapat_pct']) }}">{{ $fmt($r['rapat_pct']) }}</td>
                 <td class="r {{ $cls($r['nilai']) }}">{{ $fmt($r['nilai']) }}%</td>
-                <td class="c {{ $r['potongan'] <= 0 ? 'ok' : ($r['potongan'] < 2 ? 'warn' : 'bad') }}">{{ $r['potongan'] <= 0 ? '0%' : $fmt($r['potongan']).'%' }}</td>
+                <td class="c {{ $r['potongan'] <= 0 ? 'ok' : ($r['potongan'] < 2 ? 'warn' : 'bad') }}">{{ $fmt(100 - $r['potongan']) }}%</td>
             </tr>
         @endforeach
     </tbody>
@@ -78,7 +78,7 @@
     Nilai akhir = (bobot tugas × % tugas + bobot apel × % apel + bobot rapat × % rapat) ÷ jumlah bobot; komponen tanpa data ("–") tidak ikut dihitung.
     Tugas dihitung selesai bila sudah diverifikasi paling lambat akhir bulan deadline; tugas bulan sebelumnya yang belum selesai ikut dihitung bulan ini.
     Izin, cuti, dan dinas luar tidak dihitung sebagai ketidakhadiran.
-    Potongan TK: nilai 100% = 0%; di atas {{ \App\Support\Settings::get('batas_potongan', 80) }}% = {{ \App\Support\Settings::get('potongan_ringan', 1) }}%; {{ \App\Support\Settings::get('batas_potongan', 80) }}% ke bawah = {{ \App\Support\Settings::get('potongan_berat', 2) }}%.
+    TK diterima: nilai 100% = 100%; di atas {{ \App\Support\Settings::get('batas_potongan', 80) }}% = {{ 100 - (float) \App\Support\Settings::get('potongan_ringan', 1) }}%; {{ \App\Support\Settings::get('batas_potongan', 80) }}% ke bawah = {{ 100 - (float) \App\Support\Settings::get('potongan_berat', 2) }}%. Pegawai tanpa tugas: penyelesaian tugas 0%.
 </div>
 
 @isset($detail)

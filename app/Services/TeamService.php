@@ -111,4 +111,100 @@ class TeamService
             $sub->delete();
         });
     }
+
+    /* ------------------------------------------------ Restrukturisasi tim */
+
+    /** Subtim dijadikan tim utama: anggota, ketua, dan tugasnya tetap. */
+    public function promoteSub(Team $sub): Team
+    {
+        if (! $sub->parent_id) {
+            throw ValidationException::withMessages(['team' => $sub->name.' sudah tim utama.']);
+        }
+        $parent = $sub->parent;
+        DB::transaction(function () use ($sub, $parent) {
+            // Taruh setelah tim induk lamanya (dan pecahan lain yang sudah lebih dulu dijadikan tim utama)
+            $pos = (int) (Team::whereNull('parent_id')->where('asal_id', $parent->id)->max('sort_order') ?? $parent->sort_order);
+            Team::whereNull('parent_id')->where('sort_order', '>', $pos)->increment('sort_order');
+            $sub->forceFill(['parent_id' => null, 'asal_id' => $parent->id, 'sort_order' => $pos + 1])->save();
+        });
+
+        return $sub->refresh();
+    }
+
+    /**
+     * Saran tim tujuan untuk tugas yang dipindah dari $from:
+     * 1) pecahan $from (bekas subtimnya) tempat pelaksana menjadi anggota, bila tepat satu;
+     * 2) selain itu tim aktif lain tempat pelaksana menjadi anggota, bila tepat satu.
+     *
+     * @param  \Illuminate\Support\Collection<int, \App\Models\Task>  $tasks
+     * @return array<int, int|null> taskId => teamId
+     */
+    public function suggestTargets(Team $from, $tasks): array
+    {
+        $userIds = $tasks->pluck('assignee_id')->filter()->unique();
+        $teamsOf = DB::table('team_user')->join('teams', 'teams.id', '=', 'team_user.team_id')
+            ->where('teams.is_active', true)->where('teams.id', '!=', $from->id)
+            ->whereIn('team_user.user_id', $userIds)->get(['team_user.user_id', 'team_user.role', 'teams.id', 'teams.parent_id', 'teams.asal_id'])
+            ->groupBy('user_id');
+
+        $out = [];
+        foreach ($tasks as $t) {
+            $opts = collect($teamsOf[$t->assignee_id] ?? []);
+            $pecahan = $opts->where('asal_id', $from->id);
+            if ($pecahan->count() === 1) {
+                $out[$t->id] = $pecahan->first()->id;
+
+                continue;
+            }
+            if ($pecahan->count() > 1) {
+                // Anggota beberapa pecahan: pilih yang ia ketuai, bila tepat satu
+                $ketua = $pecahan->where('role', 'ketua');
+                $out[$t->id] = $ketua->count() === 1 ? $ketua->first()->id : null;
+
+                continue;
+            }
+            // Utamakan tim utama; subtim hanya bila tidak ada tim utama lain
+            $main = $opts->whereNull('parent_id');
+            $pick = $main->count() === 1 ? $main->first() : ($main->isEmpty() && $opts->count() === 1 ? $opts->first() : null);
+            $out[$t->id] = $pick?->id;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Pindahkan tugas ke tim lain. Tugas tidak dihapus; riwayat dicatat dan verifikator tugas aktif disesuaikan.
+     *
+     * @param  array<int|string, int|string>  $map  taskId => teamId tujuan
+     * @return int jumlah tugas dipindah
+     */
+    public function moveTasks(Team $from, array $map, User $actor): int
+    {
+        $targets = Team::whereIn('id', array_unique(array_map('intval', $map)))->get()->keyBy('id');
+        $svc = app(TaskService::class);
+        $n = 0;
+
+        DB::transaction(function () use ($from, $map, $actor, $targets, $svc, &$n) {
+            $tasks = \App\Models\Task::with('assignee')->where('team_id', $from->id)->whereIn('id', array_keys($map))->get();
+            foreach ($tasks as $t) {
+                $to = $targets[(int) $map[$t->id]] ?? null;
+                if (! $to || $to->id === $from->id) {
+                    continue;
+                }
+                $t->team_id = $to->id;
+                $t->setRelation('team', $to);
+                if ($t->assignee && in_array($t->status, ['pengajuan', 'todo', 'in_progress', 'revisi', 'review'], true)) {
+                    $v = $svc->resolveVerifier($t);
+                    if ($v) {
+                        $t->verifier_id = $v;
+                    }
+                }
+                $t->saveQuietly();
+                $svc->log($t, $actor, 'team_moved', 'Tim dipindah dari '.$from->name.' ke '.$to->name.'.', ['from' => $from->id, 'to' => $to->id]);
+                $n++;
+            }
+        });
+
+        return $n;
+    }
 }

@@ -33,6 +33,21 @@ class Teams extends Component
 
     public ?int $confirmDeleteId = null;
 
+    // ---- Pindahkan tugas tim ----
+    public ?int $mvFrom = null;
+
+    public string $mvStatus = 'semua'; // semua | aktif | selesai
+
+    public string $mvSearch = '';
+
+    /** @var array<int,string> tugas yang dicentang */
+    public array $mvPilih = [];
+
+    /** @var array<int|string,string> taskId => teamId tujuan */
+    public array $mvTujuan = [];
+
+    public string $mvMassal = '';
+
     // ---- Pilih anggota dengan ceklis ----
     public ?int $pilihTeamId = null;
 
@@ -44,7 +59,7 @@ class Teams extends Component
     public function teams()
     {
         // Tim utama diikuti subtimnya
-        return Team::with(['members', 'parent'])->orderByRaw('COALESCE(parent_id, id)')->orderByRaw('parent_id IS NOT NULL')
+        return Team::with(['members', 'parent'])->withCount('tasks')->orderByRaw('COALESCE(parent_id, id)')->orderByRaw('parent_id IS NOT NULL')
             ->orderBy('sort_order')->orderBy('id')->get();
     }
 
@@ -131,6 +146,124 @@ class Teams extends Component
         }
         $this->toast($user->display_name.' → '.$target->name);
         $this->refreshData();
+    }
+
+    /* ---------------------------------------------------------- Restrukturisasi */
+
+    public function jadikanUtama(int $teamId): void
+    {
+        $sub = Team::findOrFail($teamId);
+        $induk = $sub->parent?->name;
+        $this->attempt(fn () => app(\App\Services\TeamService::class)->promoteSub($sub));
+        if (! $sub->refresh()->parent_id) {
+            $this->refreshData();
+            $this->toast($sub->name.' sekarang tim utama (sebelumnya subtim '.$induk.'). Anggota, ketua, dan tugasnya tetap.');
+        }
+    }
+
+    #[Computed]
+    public function mvTasks()
+    {
+        if (! $this->mvFrom) {
+            return collect();
+        }
+
+        return \App\Models\Task::with('assignee:id,name,username')->where('team_id', $this->mvFrom)
+            ->when($this->mvStatus === 'aktif', fn ($q) => $q->whereIn('status', ['pengajuan', 'todo', 'in_progress', 'revisi', 'review']))
+            ->when($this->mvStatus === 'selesai', fn ($q) => $q->whereIn('status', ['selesai', 'batal', 'ditolak']))
+            ->when($this->mvSearch, fn ($q) => $q->where(fn ($w) => $w->where('title', 'like', "%{$this->mvSearch}%")->orWhere('code', 'like', "%{$this->mvSearch}%")
+                ->orWhereHas('assignee', fn ($a) => $a->where('name', 'like', "%{$this->mvSearch}%"))))
+            ->orderByRaw("CASE WHEN status IN ('selesai','batal','ditolak') THEN 1 ELSE 0 END")->orderByDesc('due_date')->get();
+    }
+
+    #[Computed]
+    public function mvTargets()
+    {
+        return Team::where('is_active', true)->where('id', '!=', $this->mvFrom)
+            ->orderByRaw('COALESCE(parent_id, id)')->orderByRaw('parent_id IS NOT NULL')->orderBy('sort_order')->get(['id', 'name', 'parent_id']);
+    }
+
+    public function bukaPindah(int $teamId): void
+    {
+        $from = Team::findOrFail($teamId);
+        $this->reset(['mvStatus', 'mvSearch', 'mvPilih', 'mvMassal']);
+        $this->mvFrom = $from->id;
+        unset($this->mvTasks, $this->mvTargets);
+        $semua = \App\Models\Task::where('team_id', $from->id)->get(['id', 'assignee_id']);
+        $this->mvTujuan = collect(app(\App\Services\TeamService::class)->suggestTargets($from, $semua))
+            ->map(fn ($v) => $v ? (string) $v : '')->all();
+        if ($semua->isEmpty()) {
+            $this->toast($from->name.' tidak punya tugas.', 'info');
+            $this->mvFrom = null;
+        }
+    }
+
+    public function tutupPindah(): void
+    {
+        $this->reset(['mvFrom', 'mvStatus', 'mvSearch', 'mvPilih', 'mvTujuan', 'mvMassal']);
+    }
+
+    public function updatedMvStatus(): void
+    {
+        unset($this->mvTasks);
+    }
+
+    public function updatedMvSearch(): void
+    {
+        unset($this->mvTasks);
+    }
+
+    public function mvPilihSemua(bool $on = true): void
+    {
+        $tampil = $this->mvTasks->pluck('id')->map(fn ($i) => (string) $i);
+        $this->mvPilih = $on ? collect($this->mvPilih)->merge($tampil)->unique()->values()->all()
+            : collect($this->mvPilih)->diff($tampil)->values()->all();
+    }
+
+    /** Centang semua tugas yang sudah punya saran tujuan. */
+    public function mvPilihBersaran(): void
+    {
+        $this->mvPilih = $this->mvTasks->filter(fn ($t) => ($this->mvTujuan[$t->id] ?? '') !== '')
+            ->pluck('id')->map(fn ($i) => (string) $i)->merge($this->mvPilih)->unique()->values()->all();
+    }
+
+    /** Terapkan satu tim tujuan untuk semua tugas yang dicentang. */
+    public function mvTerapkanMassal(): void
+    {
+        if (! $this->mvMassal || ! $this->mvPilih) {
+            $this->toast('Centang tugas dan pilih tim tujuan dulu.', 'error');
+
+            return;
+        }
+        foreach ($this->mvPilih as $id) {
+            $this->mvTujuan[$id] = $this->mvMassal;
+        }
+    }
+
+    public function simpanPindah(): void
+    {
+        $from = Team::findOrFail($this->mvFrom);
+        $map = [];
+        $tanpa = 0;
+        foreach ($this->mvPilih as $id) {
+            $to = $this->mvTujuan[$id] ?? '';
+            $to === '' ? $tanpa++ : $map[(int) $id] = (int) $to;
+        }
+        if (! $map) {
+            $this->toast($tanpa ? 'Tugas yang dicentang belum punya tim tujuan.' : 'Centang tugas yang akan dipindah.', 'error');
+
+            return;
+        }
+        $n = app(\App\Services\TeamService::class)->moveTasks($from, $map, auth()->user());
+        $sisa = \App\Models\Task::where('team_id', $from->id)->count();
+        $this->mvPilih = [];
+        unset($this->mvTasks);
+        $this->refreshData();
+        $this->toast($n.' tugas dipindah dari '.$from->name.'.'.($tanpa ? ' '.$tanpa.' tugas dilewati karena belum ada tim tujuan.' : '')
+            .($sisa ? ' Sisa '.$sisa.' tugas.' : ' '.$from->name.' sudah kosong dan bisa dinonaktifkan.'));
+        if (! $sisa) {
+            $this->tutupPindah();
+        }
     }
 
     /* ---------------------------------------------------------- Ceklis anggota */
@@ -303,6 +436,19 @@ class Teams extends Component
     public function toggleActive(int $id): void
     {
         $t = Team::findOrFail($id);
+        if ($t->is_active) {
+            if (Team::where('parent_id', $t->id)->where('is_active', true)->exists()) {
+                $this->toast('Jadikan tim utama (atau nonaktifkan) dulu subtim di bawah '.$t->name.'.', 'error');
+
+                return;
+            }
+            $aktif = \App\Models\Task::where('team_id', $t->id)->whereIn('status', ['pengajuan', 'todo', 'in_progress', 'revisi', 'review'])->count();
+            if ($aktif) {
+                $this->toast($t->name.' masih punya '.$aktif.' tugas berjalan. Pindahkan dulu lewat “Pindahkan tugas tim”.', 'error');
+
+                return;
+            }
+        }
         $t->update(['is_active' => ! $t->is_active]);
         $this->refreshData();
     }
@@ -310,10 +456,11 @@ class Teams extends Component
     public function delete(): void
     {
         $t = Team::findOrFail($this->confirmDeleteId);
-        if ($t->is_core) {
-            $this->toast('Tim utama tidak dapat dihapus (bisa dinonaktifkan).', 'error');
-        } elseif (Team::where('parent_id', $t->id)->exists()) {
+        // Semua tim utama diperlakukan sama: boleh dihapus hanya bila tanpa subtim dan tanpa tugas sama sekali
+        if (Team::where('parent_id', $t->id)->exists()) {
             $this->toast('Hapus atau pindahkan dulu subtim di bawah '.$t->name.'.', 'error');
+        } elseif (! $t->parent_id && \App\Models\Task::withTrashed()->where('team_id', $t->id)->exists()) {
+            $this->toast($t->name.' masih punya tugas. Pindahkan tugasnya dulu, atau cukup nonaktifkan tim ini.', 'error');
         } else {
             if ($t->parent_id) {
                 \App\Models\Task::withTrashed()->where('team_id', $t->id)->update(['team_id' => $t->parent_id]);

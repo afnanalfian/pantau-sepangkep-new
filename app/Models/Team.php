@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Team extends Model
 {
-    protected $fillable = ['parent_id', 'name', 'slug', 'color', 'icon', 'description', 'is_core', 'is_active', 'sort_order'];
+    protected $fillable = ['parent_id', 'asal_id', 'name', 'slug', 'color', 'icon', 'description', 'is_core', 'is_active', 'sort_order'];
 
     protected function casts(): array
     {

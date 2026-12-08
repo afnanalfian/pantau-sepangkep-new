@@ -39,20 +39,22 @@
                     <header class="flex items-start gap-2 px-4 pt-3 pb-2">
                         <div class="min-w-0 flex-1">
                             <h2 class="flex items-center gap-2 font-bold">{{ $team->name }}
-                                @if ($team->parent_id)<span class="chip bg-violet-50 text-violet-700 ring-violet-600/20">Subtim</span>@elseif ($team->is_core)<span class="chip bg-navy-50 text-navy-500 ring-line">Utama</span>@endif
+                                @if ($team->parent_id)<span class="chip bg-violet-50 text-violet-700 ring-violet-600/20">Subtim</span>@else<span class="chip bg-navy-50 text-navy-500 ring-line">Utama</span>@endif
                                 @unless ($team->is_active)<span class="chip bg-slate-100 text-slate-500 ring-slate-300">Nonaktif</span>@endunless
                             </h2>
-                            @if ($team->parent)<p class="text-xs font-medium text-violet-700">di bawah {{ $team->parent->name }}</p>@endif
-                            <p class="text-xs text-navy-500">{{ $team->members->count() }} anggota · ketua: {{ $team->members->where('pivot.role', 'ketua')->pluck('display_name')->join(', ') ?: 'belum ada' }}</p>
+                            @if ($team->parent)<p class="text-xs font-medium text-violet-700">di bawah {{ $team->parent->name }}</p>@elseif ($team->asal_id)<p class="text-xs text-navy-500">pecahan dari {{ $this->teams->firstWhere('id', $team->asal_id)?->name }}</p>@endif
+                            <p class="text-xs text-navy-500">{{ $team->members->count() }} anggota · {{ $team->tasks_count }} tugas · ketua: {{ $team->members->where('pivot.role', 'ketua')->pluck('display_name')->join(', ') ?: 'belum ada' }}</p>
                         </div>
                         <div x-data="{ m: false }" class="relative">
                             <button @click="m = !m" class="btn btn-quiet p-1" aria-label="Opsi tim"><x-icon name="dots" class="size-5" /></button>
-                            <div x-show="m" x-cloak @click.outside="m = false" class="absolute right-0 z-20 mt-1 w-48 rounded-xl border border-line bg-white p-1 text-sm shadow-xl">
+                            <div x-show="m" x-cloak @click.outside="m = false" class="absolute right-0 z-20 mt-1 w-56 rounded-xl border border-line bg-white p-1 text-sm shadow-xl">
                                 <button wire:click="edit({{ $team->id }})" class="w-full rounded-lg px-3 py-2 text-left hover:bg-navy-50">Ubah nama & warna</button>
+                                @if ($team->parent_id)<button wire:click="jadikanUtama({{ $team->id }})" wire:confirm="Jadikan {{ $team->name }} tim utama? Anggota, ketua, dan tugasnya tetap; tim ini tidak lagi di bawah {{ $team->parent?->name }}." class="w-full rounded-lg px-3 py-2 text-left font-medium text-violet-700 hover:bg-violet-50">Jadikan tim utama</button>@endif
+                                <button wire:click="bukaPindah({{ $team->id }})" class="w-full rounded-lg px-3 py-2 text-left hover:bg-navy-50">Pindahkan tugas tim ({{ $team->tasks_count }})</button>
                                 <button wire:click="shiftTeam({{ $team->id }}, -1)" class="w-full rounded-lg px-3 py-2 text-left hover:bg-navy-50">Geser ke depan</button>
                                 <button wire:click="shiftTeam({{ $team->id }}, 1)" class="w-full rounded-lg px-3 py-2 text-left hover:bg-navy-50">Geser ke belakang</button>
                                 <button wire:click="toggleActive({{ $team->id }})" class="w-full rounded-lg px-3 py-2 text-left hover:bg-navy-50">{{ $team->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                @unless ($team->is_core)<button wire:click="$set('confirmDeleteId', {{ $team->id }})" class="w-full rounded-lg px-3 py-2 text-left text-rose-600 hover:bg-rose-50">Hapus tim</button>@endunless
+                                <button wire:click="$set('confirmDeleteId', {{ $team->id }})" class="w-full rounded-lg px-3 py-2 text-left text-rose-600 hover:bg-rose-50">Hapus tim</button>
                             </div>
                         </div>
                     </header>
@@ -81,6 +83,73 @@
             @endforeach
         </div>
     </div>
+
+    {{-- Pindahkan tugas tim --}}
+    @if ($mvFrom)
+        @php
+            $asal = $this->teams->firstWhere('id', $mvFrom);
+            $list = $this->mvTasks;
+            $semuaTercentang = $list->isNotEmpty() && $list->every(fn ($t) => in_array((string) $t->id, $mvPilih, true));
+            $st = \App\Models\Task::STATUSES;
+        @endphp
+        <x-modal :show="true" close="tutupPindah" :title="'Pindahkan tugas · '.($asal?->name ?? '')" width="max-w-[960px]">
+            <p class="mb-3 text-sm text-navy-600">Tugas tidak dihapus: kode, riwayat, lampiran, dan statusnya tetap. Tim tujuan otomatis disarankan bila pelaksananya hanya anggota satu tim lain. Verifikator tugas yang masih berjalan disesuaikan dengan tim baru.</p>
+            <div class="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center">
+                <input wire:model.live.debounce.300ms="mvSearch" type="search" placeholder="Cari judul, kode, atau pelaksana…" class="input flex-1 py-2" aria-label="Cari tugas">
+                <div class="flex rounded-xl bg-navy-50 p-1">
+                    @foreach (['semua' => 'Semua', 'aktif' => 'Berjalan', 'selesai' => 'Selesai/batal'] as $k => $l)
+                        <button wire:click="$set('mvStatus', '{{ $k }}')" class="tab {{ $mvStatus === $k ? 'active' : '' }}">{{ $l }}</button>
+                    @endforeach
+                </div>
+            </div>
+            <div class="mb-3 flex flex-col gap-2 rounded-xl bg-paper p-3 sm:flex-row sm:items-center">
+                <span class="text-sm font-medium">{{ count($mvPilih) }} dicentang →</span>
+                <select wire:model="mvMassal" class="input flex-1 py-2" aria-label="Tim tujuan massal">
+                    <option value="">Pilih tim tujuan untuk yang dicentang…</option>
+                    @foreach ($this->mvTargets as $tt)<option value="{{ $tt->id }}">{{ $tt->parent_id ? '— ' : '' }}{{ $tt->name }}</option>@endforeach
+                </select>
+                <button wire:click="mvTerapkanMassal" class="btn btn-sm bg-white text-navy-700 ring-[1.5px] ring-line ring-inset hover:bg-navy-50">Terapkan</button>
+                <button wire:click="mvPilihBersaran" class="btn btn-sm bg-white text-navy-700 ring-[1.5px] ring-line ring-inset hover:bg-navy-50" title="Centang semua tugas yang sudah punya saran tim tujuan">Centang yang bersaran</button>
+            </div>
+            <div class="max-h-[50vh] overflow-auto rounded-xl border border-line">
+                <table class="w-full text-sm">
+                    <thead class="sticky top-0 z-10 bg-white text-left text-xs text-navy-500 shadow-[0_1px_0_var(--color-line)]">
+                        <tr>
+                            <th class="w-10 px-3 py-2"><input type="checkbox" class="checkbox" @checked($semuaTercentang) wire:click="mvPilihSemua({{ $semuaTercentang ? 'false' : 'true' }})" aria-label="Centang semua"></th>
+                            <th class="px-2 py-2">Tugas</th>
+                            <th class="hidden px-2 py-2 sm:table-cell">Pelaksana</th>
+                            <th class="w-56 px-2 py-2">Tim tujuan</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line">
+                        @forelse ($list as $t)
+                            <tr wire:key="mv-{{ $t->id }}" class="{{ in_array((string) $t->id, $mvPilih, true) ? 'bg-bps-blue-50/50' : '' }}">
+                                <td class="px-3 py-2"><input type="checkbox" class="checkbox" value="{{ $t->id }}" wire:model.live="mvPilih"></td>
+                                <td class="px-2 py-2">
+                                    <span class="block font-medium leading-snug">{{ $t->title }}</span>
+                                    <span class="text-xs text-navy-500">{{ $t->code }} · {{ $st[$t->status]['label'] ?? $t->status }}{{ $t->due_date ? ' · deadline '.tgl($t->due_date) : '' }}</span>
+                                    <span class="block text-xs text-navy-500 sm:hidden">{{ $t->assignee?->display_name ?? '–' }}</span>
+                                </td>
+                                <td class="hidden px-2 py-2 text-navy-700 sm:table-cell">{{ $t->assignee?->display_name ?? '–' }}</td>
+                                <td class="px-2 py-2">
+                                    <select wire:model.live="mvTujuan.{{ $t->id }}" class="input py-1.5 text-sm {{ ($mvTujuan[$t->id] ?? '') === '' ? 'text-navy-400' : '' }}" aria-label="Tim tujuan {{ $t->code }}">
+                                        <option value="">— pilih —</option>
+                                        @foreach ($this->mvTargets as $tt)<option value="{{ $tt->id }}">{{ $tt->parent_id ? '— ' : '' }}{{ $tt->name }}</option>@endforeach
+                                    </select>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="4" class="px-3 py-8 text-center text-navy-500">Tidak ada tugas.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <x-slot:footer>
+                <button wire:click="tutupPindah" class="btn btn-ghost">Tutup</button>
+                <button wire:click="simpanPindah" wire:confirm="Pindahkan tugas yang dicentang ke tim tujuannya?" class="btn btn-blue" wire:loading.attr="disabled" wire:target="simpanPindah">Pindahkan {{ count($mvPilih) }} tugas</button>
+            </x-slot:footer>
+        </x-modal>
+    @endif
 
     {{-- Pilih anggota dengan ceklis --}}
     @if ($pilihTeamId)
@@ -141,7 +210,7 @@
         </x-slot:footer>
     </x-modal>
 
-    <x-modal :show="(bool) $confirmDeleteId" close="$set('confirmDeleteId', null)" title="Hapus tim?" subtitle="Anggota dikeluarkan dari tim ini. Tugas lama tetap tersimpan.">
+    <x-modal :show="(bool) $confirmDeleteId" close="$set('confirmDeleteId', null)" title="Hapus tim?" subtitle="Anggota dikeluarkan dari tim ini. Tim utama hanya bisa dihapus bila tidak punya subtim dan tidak punya tugas; tugas subtim dikembalikan ke tim utamanya.">
         <x-slot:footer>
             <button wire:click="$set('confirmDeleteId', null)" class="btn btn-ghost">Batal</button>
             <button wire:click="delete" class="btn btn-danger">Hapus</button>

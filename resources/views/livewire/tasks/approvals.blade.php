@@ -109,6 +109,12 @@
         <label class="label">{{ $noteType === 'reject' ? 'Alasan penolakan' : 'Apa yang perlu diperbaiki?' }}</label>
         <textarea wire:model="note" rows="4" class="input @error('note') input-error @enderror"></textarea>
         @error('note') <p class="error">{{ $message }}</p> @enderror
+        @if ($noteType !== 'reject')
+            <label class="label mt-4" for="ap-rev-deadline">Deadline revisi</label>
+            <input id="ap-rev-deadline" wire:model="revisionDeadline" type="date" min="{{ today()->toDateString() }}" class="input @error('revisionDeadline') input-error @enderror">
+            @error('revisionDeadline') <p class="error">{{ $message }}</p> @enderror
+            <p class="hint">Bila lebih lama dari deadline tugas, deadline ikut diperpanjang agar pelaksana tidak terhitung terlambat.</p>
+        @endif
         <x-slot:footer>
             <button wire:click="$set('noteFor', null)" class="btn btn-ghost">Batal</button>
             <button wire:click="submitNote" class="btn {{ $noteType === 'reject' ? 'btn-danger' : 'btn-orange' }}">Kirim</button>

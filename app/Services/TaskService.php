@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Carbon;
 use App\Models\Task;
 use App\Models\TaskDelegation;
 use App\Models\Team;
@@ -309,24 +310,53 @@ class TaskService
             : 'memverifikasi & menyetujui hasil kerja');
     }
 
-    public function requestRevision(Task $task, User $actor, string $note): void
+    public function requestRevision(Task $task, User $actor, string $note, ?string $deadline = null): void
     {
         $this->ensureVerifier($task, $actor);
         if ($task->status !== 'review') {
             throw ValidationException::withMessages(['status' => 'Hanya tugas yang menunggu verifikasi yang bisa diminta revisi.']);
         }
+        $baru = $this->setRevisionDeadline($task, $actor, $deadline);
         $task->comments()->create(['user_id' => $actor->id, 'type' => 'revisi', 'body' => $note]);
         $task->progress = min($task->progress, 80);
-        $this->transition($task, 'revisi', $actor, 'meminta revisi');
+        $this->transition($task, 'revisi', $actor, 'meminta revisi'.($baru ? ', deadline revisi '.tgl($baru) : ''));
 
-        $this->notifyWorkers($task, PantauNotification::forTask('revision', $task, 'Tugas perlu revisi', $task->title.' — '.$note, $actor));
+        $this->notifyWorkers($task, PantauNotification::forTask('revision', $task, 'Tugas perlu revisi'.($baru ? ' · deadline '.tgl($baru) : ''), $task->title.' — '.$note, $actor));
+    }
+
+    /**
+     * Deadline tambahan untuk revisi: disimpan sebagai perpanjangan (extension_until) agar tugas yang
+     * sebenarnya sudah dikumpulkan tepat waktu tidak terhitung terlambat karena menunggu verifikasi/revisi.
+     * Wajib ≥ hari ini. Bila tidak lebih lama dari deadline yang berlaku, deadline tidak diubah.
+     *
+     * @return \Illuminate\Support\Carbon|null deadline baru bila diubah
+     */
+    public function setRevisionDeadline(Task $task, User $actor, ?string $deadline)
+    {
+        if (! $deadline) {
+            throw ValidationException::withMessages(['revisionDeadline' => 'Tentukan deadline revisi.']);
+        }
+        $d = Carbon::parse($deadline)->startOfDay();
+        if ($d->lt(today())) {
+            throw ValidationException::withMessages(['revisionDeadline' => 'Deadline revisi paling cepat hari ini.']);
+        }
+        $berlaku = $task->effectiveDueDate();
+        if ($berlaku && $d->lte($berlaku)) {
+            return null;
+        }
+        $task->extension_until = $d;
+        $task->extension_reason = 'Deadline revisi dari '.$actor->display_name;
+        $task->overdue_notified = false;
+        $task->reminder_sent = false;
+
+        return $d;
     }
 
     /**
      * Ketua tim utama / pimpinan meminta revisi atas tugas yang SUDAH selesai.
      * Tugas kembali ke "Perlu revisi" dan tidak lagi dihitung selesai.
      */
-    public function reviseCompleted(Task $task, User $actor, string $note): void
+    public function reviseCompleted(Task $task, User $actor, string $note, ?string $deadline = null): void
     {
         if (! $this->canOverride($task, $actor)) {
             abort(403, 'Hanya ketua tim utama atau pimpinan yang bisa meminta revisi tugas yang sudah selesai.');
@@ -334,12 +364,13 @@ class TaskService
         if ($task->status !== 'selesai') {
             throw ValidationException::withMessages(['status' => 'Tugas belum selesai.']);
         }
+        $baru = $this->setRevisionDeadline($task, $actor, $deadline);
         $task->comments()->create(['user_id' => $actor->id, 'type' => 'revisi', 'body' => $note]);
         $task->completed_at = null;
         $task->approved_by = null;
         $task->progress = min($task->progress, 80);
-        $this->transition($task, 'revisi', $actor, 'meminta revisi atas tugas yang sudah selesai');
-        $this->notifyWorkers($task, PantauNotification::forTask('revision', $task, 'Tugas yang sudah selesai diminta revisi oleh '.$actor->display_name, $task->title.' — '.$note, $actor));
+        $this->transition($task, 'revisi', $actor, 'meminta revisi atas tugas yang sudah selesai'.($baru ? ', deadline revisi '.tgl($baru) : ''));
+        $this->notifyWorkers($task, PantauNotification::forTask('revision', $task, 'Tugas yang sudah selesai diminta revisi oleh '.$actor->display_name.($baru ? ' · deadline '.tgl($baru) : ''), $task->title.' — '.$note, $actor));
         if ($task->verifier && $task->verifier_id !== $actor->id) {
             $task->verifier->notify(PantauNotification::forTask('info', $task, $actor->display_name.' meminta revisi tugas yang sudah Anda setujui', $task->title, $actor));
         }

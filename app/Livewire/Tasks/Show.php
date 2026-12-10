@@ -48,6 +48,9 @@ class Show extends Component
 
     public ?string $actionModal = null; // submit | approve | revise | reject | cancel | extension
 
+    /** Deadline tambahan saat meminta revisi */
+    public ?string $revisionDeadline = null;
+
     public ?string $extensionDate = null;
 
     public int $progress = 0;
@@ -298,7 +301,23 @@ class Show extends Component
         $this->actionModal = $action;
         $this->actionNote = '';
         $this->extensionDate = $this->task->effectiveDueDate()?->copy()->addDays(3)->toDateString();
+        $this->revisionDeadline = self::saranDeadlineRevisi($this->task)->toDateString();
         $this->resetValidation();
+    }
+
+    /** Saran deadline revisi: 2 hari kerja dari hari ini, tidak lebih awal dari deadline yang berlaku. */
+    public static function saranDeadlineRevisi(\App\Models\Task $t): \Illuminate\Support\Carbon
+    {
+        $d = today();
+        for ($i = 0; $i < 2;) {
+            $d->addDay();
+            if (! $d->isWeekend()) {
+                $i++;
+            }
+        }
+        $due = $t->effectiveDueDate();
+
+        return $due && $due->gt($d) ? $due->copy() : $d;
     }
 
     public function start(): void
@@ -321,13 +340,13 @@ class Show extends Component
         $ok = match ($this->actionModal) {
             'submit' => $this->attempt(fn () => $this->svc()->submit($this->task, $u, $note ?: null), 'Penyelesaian diajukan. Menunggu verifikasi.'),
             'approve' => $this->attempt(fn () => $this->svc()->approve($this->task, $u, $note ?: null), 'Tugas diverifikasi & dinyatakan selesai.'),
-            'revise' => $this->attempt(fn () => $this->svc()->requestRevision($this->task, $u, $note), 'Permintaan revisi terkirim.'),
+            'revise' => $this->attempt(fn () => $this->svc()->requestRevision($this->task, $u, $note, $this->revisionDeadline), 'Permintaan revisi terkirim.'),
             'accept' => $this->attempt(fn () => $this->svc()->approveSubmission($this->task, $u), 'Pengajuan disetujui.'),
             'reject' => $this->attempt(fn () => $this->svc()->reject($this->task, $u, $note), 'Pengajuan ditolak.'),
             'cancel' => $this->attempt(fn () => $this->svc()->cancel($this->task, $u, $note ?: null), 'Tugas dibatalkan.'),
             'reopen' => $this->attempt(fn () => $this->svc()->reopen($this->task, $u), 'Tugas dibuka kembali.'),
             'takeOver' => $this->attempt(fn () => $this->toast('Tugas diambil alih. Kini dikerjakan '.$this->svc()->takeOver($this->task, $u, $note ?: null)->display_name.'.')),
-            'reviseDone' => $this->attempt(fn () => $this->svc()->reviseCompleted($this->task, $u, $note), 'Tugas dikembalikan untuk direvisi.'),
+            'reviseDone' => $this->attempt(fn () => $this->svc()->reviseCompleted($this->task, $u, $note, $this->revisionDeadline), 'Tugas dikembalikan untuk direvisi.'),
             'delegateOut' => $this->delegateTo
                 ? $this->attempt(fn () => $this->svc()->requestDelegation($this->task, $u, (int) $this->delegateTo, trim($this->delegateNote)), 'Permintaan alih tugas terkirim. Menunggu jawaban penerima.')
                 : $this->failWith('delegateTo', 'Pilih pegawai penerima.'),

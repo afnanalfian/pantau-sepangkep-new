@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\DB;
  * Kategori (dilihat per akhir bulan M; bulan berjalan per hari ini):
  *   selesai   – selesai tepat waktu                          (hijau)
  *   berjalan  – belum selesai, deadline belum lewat          (biru)
- *   terlambat – deadline lewat, baik belum maupun sudah selesai (merah)
+ *   terlambat – deadline lewat, baik belum maupun sudah selesai (merah).
+ *               Patokan: waktu hasil terakhir dikumpulkan, bukan waktu diverifikasi; deadline = perpanjangan/deadline revisi bila ada.
  */
 class BebanKerjaService
 {
@@ -57,13 +58,20 @@ class BebanKerjaService
             ->where(fn ($q) => $q->whereIn('assignee_id', $ids)->orWhereIn('taken_over_from', $ids)->orWhereIn('id', $collab->pluck('task_id')->unique()))
             ->where('created_at', '<=', $end)
             ->where(fn ($q) => $q->where('status', '!=', 'selesai')->orWhere('completed_at', '>=', $start))
-            ->get(['id', 'code', 'title', 'assignee_id', 'taken_over_from', 'status', 'due_date', 'extension_until', 'completed_at', 'created_at']);
+            ->get(['id', 'code', 'title', 'assignee_id', 'taken_over_from', 'status', 'due_date', 'extension_until', 'submitted_at', 'completed_at', 'created_at']);
 
         $per = [];
         foreach ($tasks as $t) {
             $due = ($t->extension_until ?? $t->due_date)?->toDateString();
             $done = $t->status === 'selesai' && $t->completed_at && $t->completed_at->lte($asOf);
-            $late = $due && ($done ? $t->completed_at->toDateString() > $due : $due < $batas);
+            // Tepat waktu dinilai dari saat hasil terakhir dikumpulkan (bukan saat diverifikasi),
+            // jadi menunggu verifikasi tidak membuat tugas terlambat. Revisi dengan deadline tambahan memperpanjang deadline.
+            $kumpul = $t->submitted_at && $t->submitted_at->lte($asOf) && in_array($t->status, ['review', 'selesai'], true) ? $t->submitted_at : null;
+            if ($done) {
+                $late = $due && ($kumpul ?? $t->completed_at)->toDateString() > $due;
+            } else {
+                $late = $due && $due < $batas && ! ($kumpul && $kumpul->toDateString() <= $due);
+            }
             $kat = $late ? 'terlambat' : ($done ? 'selesai' : 'berjalan');
 
             $workers = [];

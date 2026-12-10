@@ -141,11 +141,14 @@ class Approvals extends Component
         unset($this->items, $this->counts);
     }
 
+    public ?string $revisionDeadline = null;
+
     public function openNote(int $id, string $type): void
     {
         $this->noteFor = $id;
         $this->noteType = $type;
         $this->note = '';
+        $this->revisionDeadline = \App\Livewire\Tasks\Show::saranDeadlineRevisi(Task::findOrFail($id))->toDateString();
         $this->resetValidation();
     }
 
@@ -156,7 +159,7 @@ class Approvals extends Component
         $svc = app(TaskService::class);
         $ok = $this->noteType === 'reject'
             ? $this->attempt(fn () => $svc->reject($t, Auth::user(), $this->note), 'Pengajuan ditolak.')
-            : $this->attempt(fn () => $svc->requestRevision($t, Auth::user(), $this->note), 'Revisi diminta.');
+            : $this->attempt(fn () => $svc->requestRevision($t, Auth::user(), $this->note, $this->revisionDeadline), 'Revisi diminta.');
         if ($ok) {
             $this->noteFor = null;
         }

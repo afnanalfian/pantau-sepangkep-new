@@ -361,6 +361,12 @@
                 <textarea wire:model="delegateNote" rows="2" class="input" placeholder="mis. Saya sedang dinas luar, mohon bantuannya."></textarea>
             @endif
         @endif
+        @if (in_array($actionModal, ['revise', 'reviseDone']))
+            <label class="label" for="rev-deadline">Deadline revisi</label>
+            <input id="rev-deadline" wire:model="revisionDeadline" type="date" min="{{ today()->toDateString() }}" class="input @error('revisionDeadline') input-error @enderror">
+            @error('revisionDeadline') <p class="error">{{ $message }}</p> @enderror
+            <p class="hint mb-4">Deadline saat ini {{ $t->effectiveDueDate() ? tgl($t->effectiveDueDate()) : '–' }}. Bila deadline revisi lebih lama, deadline tugas ikut diperpanjang sehingga pelaksana tidak terhitung terlambat selama mengerjakan revisi.</p>
+        @endif
         @if ($actionModal === 'extension')
             <label class="label">Perpanjang sampai</label>
             <input wire:model="extensionDate" type="date" class="input mb-4 @error('extensionDate') input-error @enderror">

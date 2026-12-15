@@ -85,7 +85,7 @@
                     <span class="slant h-16 w-4 bg-bps-blue"></span><span class="slant mt-3 h-16 w-4 bg-bps-green"></span><span class="slant -mt-2 h-16 w-4 bg-bps-orange"></span>
                 </span>
                 <span class="relative flex items-center gap-2 text-sm font-extrabold"><x-icon name="sparkles" class="size-4" /> Portal Inovasi</span>
-                <span class="relative mt-0.5 block text-[11px] {{ $inPortal ? 'text-navy-500' : 'text-white/70' }}">SICATUR · SIKU · SIBEBAN · layanan kantor</span>
+                <span class="relative mt-0.5 block text-[11px] {{ $inPortal ? 'text-navy-500' : 'text-white/70' }}">SICATUR · SIKU · SIBEBAN · Shortlink</span>
             </a>
         </div>
 

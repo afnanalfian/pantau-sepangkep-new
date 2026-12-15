@@ -89,7 +89,21 @@
                         <li class="flex items-center gap-3 px-5 py-2.5 {{ $folderLabel ? 'pl-9' : '' }}" wire:key="att-{{ $a->id }}">
                             <x-file-icon :type="$a->iconType()" />
                             <div class="min-w-0 flex-1">
-                                <a href="{{ $a->openUrl() }}" target="_blank" class="block truncate text-sm font-medium hover:text-bps-blue-700">{{ $a->name }}</a>
+                                <a href="{{ $a->openUrl() }}" target="_blank" rel="noopener" class="block truncate text-sm font-medium hover:text-bps-blue-700" @if ($a->kind === 'link' && $a->original_url) title="{{ $a->original_url }}" @endif>{{ $a->name }}</a>
+                                @if ($a->kind === 'link')
+                                    <div class="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs" x-data="{ ok: false }">
+                                        @if ($a->short_url)
+                                            <a href="{{ $a->short_url }}" target="_blank" rel="noopener" class="truncate font-semibold text-bps-blue-700 hover:underline">{{ preg_replace('#^https?://#', '', $a->short_url) }}</a>
+                                            <button type="button" class="rounded-md px-1.5 py-0.5 font-semibold text-navy-600 ring-1 ring-line ring-inset hover:bg-navy-50" @click="navigator.clipboard.writeText(@js($a->short_url)); ok = true; setTimeout(() => ok = false, 1500)" x-text="ok ? 'Tersalin' : 'Salin'">Salin</button>
+                                        @elseif ($a->shorten_status === 'failed')
+                                            <span class="chip bg-amber-50 text-amber-700 ring-amber-600/25" title="{{ $a->shorten_error }}">Belum dipendekkan</span>
+                                            @if ($a->user_id === auth()->id() || $this->can['manage'])
+                                                <button type="button" wire:click="retryShorten({{ $a->id }})" wire:loading.attr="disabled" wire:target="retryShorten({{ $a->id }})" class="font-semibold text-bps-blue-700 underline">Pendekkan ulang</button>
+                                            @endif
+                                            <button type="button" class="rounded-md px-1.5 py-0.5 font-semibold text-navy-600 ring-1 ring-line ring-inset hover:bg-navy-50" @click="navigator.clipboard.writeText(@js($a->url)); ok = true; setTimeout(() => ok = false, 1500)" x-text="ok ? 'Tersalin' : 'Salin'">Salin</button>
+                                        @endif
+                                    </div>
+                                @endif
                                 <p class="truncate text-xs text-navy-500">
                                     {{ $a->user?->display_name }} · {{ $a->created_at->diffForHumans() }}{{ $a->humanSize() ? ' · '.$a->humanSize() : '' }}
                                     @if ($a->kind === 'file')

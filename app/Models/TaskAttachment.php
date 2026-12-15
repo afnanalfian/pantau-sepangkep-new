@@ -12,6 +12,7 @@ class TaskAttachment extends Model
     protected $fillable = [
         'task_id', 'user_id', 'category', 'kind', 'name', 'url', 'folder_label', 'local_path',
         'mime', 'size', 'drive_file_id', 'sync_status', 'sync_error',
+        'original_url', 'short_url', 'sbps_link_id', 'shorten_status', 'shorten_error',
     ];
 
     public const CATEGORIES = [

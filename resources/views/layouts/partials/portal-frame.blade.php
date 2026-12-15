@@ -5,6 +5,7 @@
         ['SIKU', 'portal.siku', 'portal.siku', 'chart'],
         ['Kepegawaian', 'portal.kepegawaian', 'portal.kepegawaian', 'user'],
         ['SIBEBAN', 'sibeban.monitoring', 'sibeban.*', 'users'],
+        ['Shortlink', 'portal.shortlink', 'portal.shortlink', 'link'],
     ];
 @endphp
 <div class="-mx-4 -mt-5 mb-6 sm:-mx-6 sm:-mt-7">

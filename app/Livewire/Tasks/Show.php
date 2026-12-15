@@ -257,15 +257,37 @@ class Show extends Component
 
     public function saveLink(AttachmentService $svc): void
     {
-        $this->validate(['linkUrl' => 'required|string|max:2000', 'linkName' => 'nullable|string|max:200'], [], ['linkUrl' => 'link']);
+        $this->validate(['linkUrl' => 'required|string|max:2048', 'linkName' => 'nullable|string|max:200'], [], ['linkUrl' => 'link']);
+        $url = trim($this->linkUrl);
+        $url = \Illuminate\Support\Str::startsWith($url, ['http://', 'https://']) ? $url : 'https://'.$url;
+        if (! filter_var($url, FILTER_VALIDATE_URL) || ! parse_url($url, PHP_URL_HOST) || ! str_contains((string) parse_url($url, PHP_URL_HOST), '.')) {
+            $this->addError('linkUrl', 'Format link tidak valid. Contoh: https://drive.google.com/…');
+
+            return;
+        }
         $cat = array_key_exists($this->linkCategory, TaskAttachment::CATEGORIES) ? $this->linkCategory : 'dokumen';
         abort_unless($cat === 'output' ? ($this->can['uploadOutput'] || $this->can['manage']) : $this->can['upload'], 403);
 
-        $svc->addLink($this->task, trim($this->linkUrl), $this->linkName ?: null, $cat, Auth::user());
+        $a = $svc->addLink($this->task, $url, $this->linkName ?: null, $cat, Auth::user());
         $this->svc()->log($this->task, Auth::user(), 'attachment', 'menambahkan link ke '.TaskAttachment::CATEGORIES[$cat]['label']);
         $this->linkCategory = '';
         unset($this->attachmentsByCategory, $this->timeline);
-        $this->toast('Link ditambahkan.');
+        $this->toast(match ($a->shorten_status) {
+            'shortened' => 'Link ditambahkan sebagai '.preg_replace('#^https?://#', '', $a->short_url).'.',
+            'failed' => 'Link ditambahkan, tetapi belum dipendekkan: '.$a->shorten_error,
+            default => 'Link ditambahkan.',
+        }, $a->shorten_status === 'failed' ? 'info' : 'success');
+    }
+
+    public function retryShorten(int $id, AttachmentService $svc): void
+    {
+        $a = $this->task->attachments()->where('kind', 'link')->findOrFail($id);
+        abort_unless($a->user_id === Auth::id() || $this->can['manage'], 403);
+        $svc->shorten($a, Auth::user());
+        unset($this->attachmentsByCategory);
+        $a->shorten_status === 'shortened'
+            ? $this->toast('Link dipendekkan: '.preg_replace('#^https?://#', '', $a->short_url))
+            : $this->toast('Belum berhasil: '.($a->shorten_error ?: 'coba lagi nanti.'), 'error');
     }
 
     public function deleteAttachment(int $id, AttachmentService $svc): void

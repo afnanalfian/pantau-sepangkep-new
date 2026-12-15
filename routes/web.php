@@ -68,6 +68,7 @@ Route::middleware(['auth', 'account'])->group(function () {
         Route::get('/sicatur/format-petugas', [SuratController::class, 'formatPetugas'])->name('sicatur.format-petugas');
         Route::get('/siku', Livewire\Portal\Siku::class)->name('siku');
         Route::get('/kepegawaian', Livewire\Portal\Kepegawaian::class)->name('kepegawaian');
+        Route::get('/shortlink', Livewire\Portal\Shortlink::class)->name('shortlink');
     });
 
     // SIBEBAN – monitoring honor mitra (bagian Portal Inovasi)

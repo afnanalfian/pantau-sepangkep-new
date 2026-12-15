@@ -54,4 +54,15 @@ return [
         'keep_local_copy' => (bool) env('GOOGLE_DRIVE_KEEP_LOCAL', false),
     ],
 
+    /*
+    | Shortlink BPS (s.bps.go.id). Token sbps_ hanya di .env server, tidak pernah dikirim ke browser.
+    */
+    'sbps' => [
+        'token' => env('SBPS_TOKEN'),
+        'base_url' => rtrim(env('SBPS_BASE_URL', 'https://s.bps.go.id/-/api/v1'), '/'),
+        'short_domain' => env('SBPS_SHORT_DOMAIN', 's.bps.go.id'),
+        'timeout' => (int) env('SBPS_TIMEOUT', 8),
+        'auto_shorten' => (bool) env('SBPS_AUTO_SHORTEN', true),
+    ],
+
 ];

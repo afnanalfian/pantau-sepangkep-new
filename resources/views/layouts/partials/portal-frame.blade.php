@@ -5,6 +5,7 @@
         ['SIKU', 'portal.siku', 'portal.siku', 'chart'],
         ['Kepegawaian', 'portal.kepegawaian', 'portal.kepegawaian', 'user'],
         ['SIBEBAN', 'sibeban.monitoring', 'sibeban.*', 'users'],
+        ['Perekrutan', 'rekrutmen.dashboard', 'rekrutmen.*', 'flag'],
         ['Shortlink', 'portal.shortlink', 'portal.shortlink', 'link'],
     ];
 @endphp

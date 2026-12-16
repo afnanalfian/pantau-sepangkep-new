@@ -71,6 +71,14 @@ Route::middleware(['auth', 'account'])->group(function () {
         Route::get('/shortlink', Livewire\Portal\Shortlink::class)->name('shortlink');
     });
 
+    // Perekrutan Petugas (bagian Portal Inovasi)
+    Route::prefix('portal/rekrutmen')->name('rekrutmen.')->group(function () {
+        Route::get('/', Livewire\Rekrutmen\Dashboard::class)->name('dashboard');
+        Route::get('/petugas', Livewire\Rekrutmen\Index::class)->name('index');
+        Route::get('/petugas/ekspor', \App\Http\Controllers\RekrutmenEksporController::class)->name('ekspor');
+        Route::get('/petugas/{petugas}', Livewire\Rekrutmen\Show::class)->name('show');
+    });
+
     // SIBEBAN – monitoring honor mitra (bagian Portal Inovasi)
     Route::prefix('portal/sibeban')->name('sibeban.')->group(function () {
         Route::get('/', Livewire\Sibeban\Monitoring::class)->name('monitoring');

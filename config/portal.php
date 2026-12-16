@@ -21,7 +21,7 @@ return [
         ['key' => 'mitra', 'nama' => 'SIBEBAN', 'label' => 'Mitra', 'desc' => 'Monitoring honor & beban tugas mitra', 'logo' => 'sibeban.png', 'route' => 'sibeban.monitoring', 'tone' => 'blue'],
         ['key' => 'antrian', 'nama' => 'SIPANTAS', 'label' => 'Antrian PST', 'desc' => 'Antrean Pelayanan Statistik Terpadu', 'logo' => 'sipantas.png', 'url' => 'https://script.google.com/macros/s/AKfycbzIJQdnIzm1VP6eNwxAlKFu8AjMgMTqNJdcuCIss8qpHDTpI6SY_5ScR4ISL1_rwqR1Vg/exec', 'tone' => 'orange'],
         ['key' => 'sibolu', 'nama' => 'SIBOLU', 'label' => 'Konsultasi', 'desc' => 'Layanan konsultasi via WhatsApp', 'logo' => 'sibolu.png', 'url' => 'https://api.whatsapp.com/send/?phone=6281908110739', 'tone' => 'green'],
-        ['key' => 'pantau', 'nama' => 'PANTAU SEPANGKEP', 'label' => 'Pantau', 'desc' => 'Penugasan, beban kerja & kinerja pegawai', 'logo' => 'pantau.png', 'route' => 'dashboard', 'tone' => 'navy'],
+        ['key' => 'rekrutmen', 'nama' => 'Perekrutan Petugas', 'label' => 'Rekrutmen', 'desc' => 'Data, rekomendasi & penawaran calon petugas', 'logo' => 'rekrutmen.png', 'route' => 'rekrutmen.dashboard', 'tone' => 'navy'],
     ],
 
     'sicatur' => [

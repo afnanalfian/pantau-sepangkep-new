@@ -120,6 +120,19 @@
                             <div class="order-3 col-span-2 min-w-0 text-sm text-navy-500 sm:order-none sm:col-span-1">
                                 <span class="block truncate">{{ $tgl($s->tanggal) ?: '—' }}</span>
                                 <span class="block truncate">{{ $s->perihal }}</span>
+                                @if ($s->jenis === 'sk')
+                                    @php $urlOk = fn ($u) => $u && preg_match('/^https?:\/\//i', $u); @endphp
+                                    <span class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                                        @if ($urlOk($s->nama_petugas))
+                                            <a href="{{ $s->nama_petugas }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-bps-blue-700 hover:underline"><x-icon name="users" class="size-3.5" /> Daftar petugas &amp; honor</a>
+                                        @endif
+                                        @if ($urlOk($s->link_surat))
+                                            <a href="{{ $s->link_surat }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-bps-green-700 hover:underline"><x-icon name="document" class="size-3.5" /> File SK</a>
+                                        @elseif ($s->lengkap)
+                                            <span class="inline-flex items-center gap-1 text-amber-700"><x-icon name="clock" class="size-3.5" /> File SK belum diunggah</span>
+                                        @endif
+                                    </span>
+                                @endif
                             </div>
                             <div class="flex flex-wrap justify-end gap-2">
                                 @if ($s->lengkap)

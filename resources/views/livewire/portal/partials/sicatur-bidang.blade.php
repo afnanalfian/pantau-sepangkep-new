@@ -81,7 +81,7 @@
                 <p class="hint">Tempel tautan (link), bukan nama.</p>
                 @if ($f['attr'] === 'nama_petugas')
                     <a href="{{ route('portal.sicatur.format-petugas') }}" class="mt-1.5 inline-flex items-center gap-1.5 text-sm font-semibold text-bps-blue-700 hover:underline">
-                        <x-icon name="download" class="size-4" /> Unduh format Excel daftar petugas (Nama, Jabatan)</a>
+                        <x-icon name="download" class="size-4" /> Unduh format Excel daftar petugas (Nama, Jabatan, Jenis &amp; Jumlah Honor)</a>
                     <p class="hint">Isi format itu, unggah ke Google Drive, lalu tempel tautannya di sini.</p>
                 @endif
                 @php $v = trim((string) data_get($this, $wm)); @endphp

@@ -50,25 +50,54 @@ class SuratController extends Controller
         $ws = $book->getActiveSheet()->setTitle('Daftar Petugas');
         $ws->setCellValue('A1', 'DAFTAR PETUGAS');
         $ws->setCellValue('A2', 'Lampiran SK: ……………………………………');
-        $ws->mergeCells('A1:C1');
-        $ws->mergeCells('A2:C2');
+        $ws->mergeCells('A1:E1');
+        $ws->mergeCells('A2:E2');
         $ws->getStyle('A1')->getFont()->setBold(true)->setSize(13);
-        $ws->fromArray(['No', 'Nama', 'Jabatan'], null, 'A4');
+        $ws->fromArray(['No', 'Nama', 'Jabatan', 'Jenis Honor', 'Jumlah Honor (Rp)'], null, 'A4');
         $baris = 50;
         for ($i = 1; $i <= $baris; $i++) {
             $ws->setCellValue('A'.(4 + $i), $i);
         }
         $akhir = 4 + $baris;
-        $ws->getStyle('A4:C4')->applyFromArray([
+        $ws->getStyle('A4:E4')->applyFromArray([
             'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '0B6FB3']],
-            'alignment' => ['horizontal' => 'center', 'vertical' => 'center'],
+            'alignment' => ['horizontal' => 'center', 'vertical' => 'center', 'wrapText' => true],
         ]);
-        $ws->getStyle("A4:C{$akhir}")->getBorders()->getAllBorders()->setBorderStyle('thin');
+        $ws->getStyle("A4:E{$akhir}")->getBorders()->getAllBorders()->setBorderStyle('thin');
         $ws->getStyle("A5:A{$akhir}")->getAlignment()->setHorizontal('center');
+        $ws->getStyle("D5:D{$akhir}")->getAlignment()->setHorizontal('center');
+        $ws->getStyle("E5:E{$akhir}")->getNumberFormat()->setFormatCode('#,##0');
+
+        // Jenis honor: pilihan Per Dokumen / OB (Orang Bulan)
+        $v = new \PhpOffice\PhpSpreadsheet\Cell\DataValidation;
+        $v->setType(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::TYPE_LIST)->setAllowBlank(true)->setShowDropDown(true)
+            ->setShowErrorMessage(true)->setErrorTitle('Jenis honor')->setError('Pilih Per Dokumen atau OB.')
+            ->setShowInputMessage(true)->setPromptTitle('Jenis honor')->setPrompt('Per Dokumen atau OB (Orang Bulan)')
+            ->setFormula1('"Per Dokumen,OB"');
+        $ws->setDataValidation("D5:D{$akhir}", $v);
+        $n = new \PhpOffice\PhpSpreadsheet\Cell\DataValidation;
+        $n->setType(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::TYPE_DECIMAL)->setOperator(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::OPERATOR_GREATERTHANOREQUAL)
+            ->setAllowBlank(true)->setShowErrorMessage(true)->setErrorTitle('Jumlah honor')->setError('Isi angka saja, tanpa "Rp" atau titik.')
+            ->setFormula1('0');
+        $ws->setDataValidation("E5:E{$akhir}", $n);
+
+        // Baris total
+        $t = $akhir + 1;
+        $ws->setCellValue("D{$t}", 'Total');
+        $ws->setCellValue("E{$t}", "=SUM(E5:E{$akhir})");
+        $ws->getStyle("D{$t}:E{$t}")->getFont()->setBold(true);
+        $ws->getStyle("E{$t}")->getNumberFormat()->setFormatCode('#,##0');
+        $ws->getStyle("D{$t}:E{$t}")->getBorders()->getAllBorders()->setBorderStyle('thin');
+        $ws->setCellValue('A'.($t + 2), 'Jenis honor: Per Dokumen = dibayar per dokumen/hasil; OB = Orang Bulan. Jumlah honor diisi angka (Rupiah).');
+        $ws->getStyle('A'.($t + 2))->getFont()->setItalic(true)->setSize(9);
+
         $ws->getColumnDimension('A')->setWidth(6);
-        $ws->getColumnDimension('B')->setWidth(42);
-        $ws->getColumnDimension('C')->setWidth(48);
+        $ws->getColumnDimension('B')->setWidth(38);
+        $ws->getColumnDimension('C')->setWidth(40);
+        $ws->getColumnDimension('D')->setWidth(16);
+        $ws->getColumnDimension('E')->setWidth(20);
+        $ws->getRowDimension(4)->setRowHeight(30);
         $ws->freezePane('A5');
 
         // Rujukan: nama & jabatan pegawai aktif (bisa disalin ke sheet Daftar Petugas)

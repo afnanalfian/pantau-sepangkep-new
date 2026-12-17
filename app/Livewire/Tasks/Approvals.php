@@ -128,7 +128,15 @@ class Approvals extends Component
 
     public function slaDeadline(Task $t)
     {
-        return $t->submitted_at ? WorkingDays::addWorkingHours($t->submitted_at, (int) Settings::get('sla_hours', 48)) : null;
+        $sejak = $t->submitted_at ?? $t->created_at;
+        if (! $sejak) {
+            return null;
+        }
+        $batas = $sejak->copy()->addHours((int) Settings::get('sla_hours', 48));
+        // Hasil kerja yang menunggu verifikasi juga diverifikasi otomatis saat hari deadline berakhir
+        $due = $t->status === 'review' ? $t->effectiveDueDate()?->copy()->endOfDay() : null;
+
+        return $due && $due->lt($batas) ? $due : $batas;
     }
 
     public function approve(int $id): void

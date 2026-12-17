@@ -1,6 +1,6 @@
 @php $c = $this->counts; $u = auth()->user(); @endphp
 <div>
-    <x-page-header title="Persetujuan & verifikasi" subtitle="Batas waktu tinjauan {{ \App\Support\Settings::get('sla_hours') }} jam kerja. Lewat batas, tugas otomatis {{ \App\Support\Settings::get('sla_action') === 'auto_approve' ? 'disetujui sistem' : 'dieskalasi ke pimpinan' }}." />
+    <x-page-header title="Persetujuan & verifikasi" subtitle="Batas waktu tinjauan {{ \App\Support\Settings::get('sla_hours') }} jam. Lewat batas, atau hari deadline berakhir, tugas diverifikasi otomatis oleh sistem." />
 
     <div class="mb-5 flex gap-1 overflow-x-auto">
         @foreach (['review' => ['Hasil kerja', $c['review']], 'pengajuan' => ['Pengajuan mandiri', $c['pengajuan']], 'perpanjangan' => ['Perpanjangan waktu', $c['perpanjangan']], 'delegasi' => ['Alih tugas', $c['delegasi']], 'kolaborator' => ['Usulan kolaborator', $c['kolaborator']], 'terlambat' => ['Belum dikerjakan', $c['terlambat']]] as $k => [$label, $n])
@@ -82,7 +82,7 @@
                         <p class="mt-1 text-sm">Minta sampai <b>{{ tgl($ext['until']) }}</b> (deadline {{ tgl($t->due_date) }}) — {{ $ext['reason'] }}</p>
                     @elseif ($sla)
                         <p class="mt-1 text-xs {{ $sla->isPast() ? 'font-semibold text-rose-600' : 'text-navy-500' }}">
-                            Diajukan {{ $t->submitted_at->diffForHumans() }} · batas tinjau {{ $sla->isPast() ? 'terlewati' : $sla->diffForHumans() }}
+                            Diajukan {{ ($t->submitted_at ?? $t->created_at)->diffForHumans() }} · {{ $sla->isPast() ? 'segera diverifikasi otomatis' : 'otomatis diverifikasi '.$sla->diffForHumans() }}
                             @if ($tab === 'semua') · verifikator {{ $t->verifier?->display_name }} @endif
                         </p>
                     @endif

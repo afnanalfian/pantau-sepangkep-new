@@ -5,7 +5,7 @@
     <title>{{ $code }} – PANTAU SEPANGKEP</title>
     <link rel="icon" href="/favicon.ico">
     @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
-        @vite(['resources/css/app.css'])
+        <link rel="stylesheet" href="{{ asset('build/assets/app.css') }}?v={{ @filemtime(public_path('build/assets/app.css')) }}">
     @endif
 </head>
 <body class="grid min-h-dvh place-items-center bg-paper px-6 text-navy-900">

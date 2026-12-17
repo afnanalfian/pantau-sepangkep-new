@@ -966,6 +966,60 @@ class TaskService
         return (bool) User::primaryPimpinan($task->assignee_id);
     }
 
+    /**
+     * Verifikasi otomatis oleh sistem (tanpa verifikator):
+     *  - pengajuan mandiri tanpa output → disetujui, tugas berjalan (todo)
+     *  - pengajuan mandiri ber-output / menunggu verifikasi → selesai
+     * $alasan: 'waktu' (lewat batas jam) | 'deadline' (hari deadline sudah berakhir)
+     */
+    public function autoVerify(Task $task, string $alasan): ?string
+    {
+        $jam = (int) Settings::get('sla_hours', 48);
+        $sebab = $alasan === 'deadline' ? 'hari deadline berakhir sebelum diverifikasi' : 'tidak diverifikasi dalam '.$jam.' jam';
+
+        if ($task->status === 'pengajuan' && $task->hasOutput()) {
+            $task->skipped_approval = true;
+            $task->started_at ??= $task->submitted_at ?? now();
+            $task->status = 'review'; // langsung diselesaikan di bawah
+        }
+
+        if ($task->status === 'pengajuan') {
+            $task->submitted_at = null;
+            $task->sla_escalated = true;
+            $this->transition($task, 'todo', null, 'pengajuan disetujui otomatis oleh sistem ('.$sebab.')');
+            $this->notifyWorkers($task, PantauNotification::forTask('approved', $task, 'Pengajuan tugas mandiri disetujui otomatis', $task->title.' · silakan dikerjakan'));
+
+            return 'berjalan';
+        }
+
+        if ($task->status === 'review') {
+            // Tanggal selesai tidak melewati hari deadline bila hasilnya sudah dikumpulkan sebelum/tepat deadline
+            $selesai = now();
+            $due = $task->effectiveDueDate();
+            if ($due && $selesai->gt($due->copy()->endOfDay()) && (! $task->submitted_at || $task->submitted_at->lte($due->copy()->endOfDay()))) {
+                $selesai = $due->copy()->endOfDay();
+            }
+            if ($task->submitted_at && $selesai->lt($task->submitted_at)) {
+                $selesai = $task->submitted_at->copy();
+            }
+            $task->sla_escalated = true;
+            $task->completed_at = $selesai;
+            $task->approved_by = null;
+            $task->progress = 100;
+            $this->transition($task, 'selesai', null, 'diverifikasi otomatis oleh sistem ('.$sebab.')');
+            $this->notifyWorkers($task, PantauNotification::forTask('approved', $task, 'Tugas diverifikasi otomatis & dinyatakan selesai', $task->title));
+            $task->verifier?->notify(PantauNotification::forTask('info', $task, 'Tugas diverifikasi otomatis oleh sistem', $task->title.' · '.$sebab));
+            if ($task->parent_id && $task->parent && $task->parent->children()->whereNotIn('status', ['selesai', 'batal', 'ditolak'])->doesntExist()) {
+                $task->parent->assignee?->notify(PantauNotification::forTask('info', $task->parent,
+                    'Semua sub-tugas telah selesai', $task->parent->title.' — silakan ajukan penyelesaian tugas induk.'));
+            }
+
+            return 'selesai';
+        }
+
+        return null;
+    }
+
     private function complete(Task $task, ?User $actor, string $message): void
     {
         $task->completed_at = now();

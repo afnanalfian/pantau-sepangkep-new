@@ -16,20 +16,20 @@ use Illuminate\Support\Facades\Notification;
  * Dijalankan scheduler tiap 15 menit:
  *  - Pengingat H-1 deadline
  *  - Notifikasi tugas terlambat (poin dibekukan)
- *  - SLA review 2x24 jam kerja → eskalasi ke pimpinan / auto-approve
+ *  - Verifikasi otomatis: lewat 2x24 jam belum diverifikasi, atau hari deadline berakhir saat menunggu verifikasi
  */
 class RunReminders extends Command
 {
     protected $signature = 'pantau:reminders';
 
-    protected $description = 'Pengingat deadline, tugas terlambat, dan eskalasi SLA verifikasi';
+    protected $description = 'Pengingat deadline, tugas terlambat, dan verifikasi otomatis';
 
     public function handle(TaskService $tasks): int
     {
+        $this->sla($tasks);        // verifikasi otomatis lebih dulu (pengajuan lama ber-output langsung selesai)
         $this->autoReview($tasks);
         $this->deadlines();
         $this->overdue();
-        $this->sla($tasks);
 
         return self::SUCCESS;
     }
@@ -74,46 +74,34 @@ class RunReminders extends Command
             });
     }
 
+    /**
+     * Verifikasi otomatis (menggantikan eskalasi ke pimpinan):
+     *  - pengajuan / hasil kerja yang tidak diverifikasi dalam 2x24 jam (Pengaturan › sla_hours) → diverifikasi sistem
+     *  - hasil kerja yang menunggu verifikasi saat hari deadline-nya berakhir → diverifikasi sistem
+     */
     private function sla(TaskService $svc): void
     {
         $hours = (int) Settings::get('sla_hours', 48);
-        $action = Settings::get('sla_action', 'escalate');
+        $batas = now()->subHours($hours);
 
-        Task::with(['verifier', 'assignee'])->whereIn('status', ['review', 'pengajuan'])
-            ->where('sla_escalated', false)->whereNotNull('submitted_at')
-            ->each(function (Task $t) use ($hours, $action, $svc) {
-                if (WorkingDays::addWorkingHours($t->submitted_at, $hours)->isFuture()) {
+        Task::with(['verifier', 'assignee', 'collaborators'])->whereIn('status', ['review', 'pengajuan'])
+            ->each(function (Task $t) use ($svc, $batas) {
+                $sejak = $t->submitted_at ?? $t->created_at;
+                $due = $t->effectiveDueDate();
+                $lewatWaktu = $sejak && $sejak->lte($batas);
+                $lewatDeadline = $t->status === 'review' && $due && $due->copy()->endOfDay()->isPast();
+                if (! $lewatWaktu && ! $lewatDeadline) {
                     return;
                 }
-                $verifier = $t->verifier;
-                $pimpinan = User::primaryPimpinan($t->assignee_id);
-
-                // Catat pelanggaran SLA (memengaruhi poin manajerial ketua tim)
-                TaskActivity::create([
-                    'task_id' => $t->id, 'action' => 'sla_breach',
-                    'description' => 'batas SLA '.$hours.' jam kerja terlewati oleh '.($verifier?->display_name ?? '-'),
-                    'meta' => ['verifier_id' => $verifier?->id],
-                ]);
-
-                $verifierOoo = $verifier?->isOutOfOffice();
-                if ($action === 'auto_approve' && ! $verifierOoo && $t->status === 'review') {
-                    // Persetujuan otomatis (dibekukan bila verifikator cuti/DL)
-                    $t->forceFill(['sla_escalated' => true])->saveQuietly();
-                    $t->completed_at = now();
-                    $t->progress = 100;
-                    $svc->transition($t, 'selesai', null, 'disetujui otomatis oleh sistem (SLA terlewati)');
-                    $t->assignee?->notify(PantauNotification::forTask('approved', $t, 'Tugas disetujui otomatis (SLA)', $t->title));
-                } elseif ($pimpinan && $verifier?->id !== $pimpinan->id) {
-                    $t->forceFill(['verifier_id' => $pimpinan->id, 'sla_escalated' => true])->saveQuietly();
-                    $svc->log($t, null, 'escalated', 'dieskalasi ke '.$pimpinan->display_name.' karena SLA verifikasi terlewati');
-                    $pimpinan->notify(PantauNotification::forTask('escalation', $t,
-                        'Eskalasi SLA: '.$t->assignee?->display_name.' menunggu verifikasi', $t->title.' · verifikator awal: '.$verifier?->display_name));
-                    $verifier?->notify(PantauNotification::forTask('escalation', $t, 'SLA verifikasi terlewati – dialihkan ke pimpinan', $t->title));
-                } else {
-                    $t->forceFill(['sla_escalated' => true])->saveQuietly();
-                    $verifier?->notify(PantauNotification::forTask('escalation', $t, 'Pengingat: tugas menunggu verifikasi Anda', $t->title));
+                $hasil = $svc->autoVerify($t, $lewatWaktu ? 'waktu' : 'deadline');
+                if ($hasil) {
+                    TaskActivity::create([
+                        'task_id' => $t->id, 'action' => 'sla_breach',
+                        'description' => 'tidak diverifikasi '.($t->verifier?->display_name ?? '-').' tepat waktu – diverifikasi otomatis',
+                        'meta' => ['verifier_id' => $t->verifier_id],
+                    ]);
+                    $this->line('Auto-verifikasi: '.$t->code.' → '.$hasil);
                 }
-                $this->line('SLA: '.$t->code);
             });
     }
 }

@@ -28,13 +28,11 @@
                 <div><label class="label">Beban "ringan" bila tugas aktif kurang dari</label><input wire:model="s.beban_ringan" type="number" class="input"></div>
                 <div><label class="label">Beban "padat" bila tugas aktif lebih dari</label><input wire:model="s.beban_padat" type="number" class="input">@error('s.beban_padat')<p class="error">{{ $message }}</p>@enderror</div>
                 <div class="sm:col-span-2"><label class="label">Nama kantor</label><input wire:model="s.office_name" class="input"></div>
-                <div><label class="label">Pimpinan utama (penerima eskalasi)</label>
+                <div><label class="label">Pimpinan utama</label>
                     <select wire:model="s.primary_pimpinan_id" class="input"><option value="">Otomatis</option>@foreach ($pimpinans as $p)<option value="{{ $p->id }}">{{ $p->display_name }}</option>@endforeach</select>
                     @if ($pimpinans->isEmpty())<p class="hint text-bps-orange-700">Belum ada akun berperan Pimpinan. Atur di menu Pengguna.</p>@endif</div>
-                <div><label class="label">Batas waktu verifikasi (jam kerja)</label><input wire:model="s.sla_hours" type="number" class="input"></div>
-                <div><label class="label">Jika batas terlewati</label>
-                    <select wire:model="s.sla_action" class="input"><option value="escalate">Eskalasi ke pimpinan</option><option value="auto_approve">Setujui otomatis</option></select>
-                    <p class="hint">Saat verifikator cuti/DL, persetujuan otomatis selalu dibekukan.</p></div>
+                <div><label class="label">Verifikasi otomatis setelah (jam)</label><input wire:model="s.sla_hours" type="number" class="input">
+                    <p class="hint">Pengajuan / hasil kerja yang belum diverifikasi selama ini (default 48 jam = 2x24 jam) diverifikasi otomatis oleh sistem. Hasil kerja yang masih menunggu verifikasi saat hari deadline berakhir juga diverifikasi otomatis.</p></div>
                 <div><label class="label">Pengingat deadline (jam sebelum)</label><input wire:model="s.reminder_hours" type="number" class="input"></div>
                 <label class="flex items-center gap-2 self-end pb-3 text-sm"><input type="checkbox" wire:model="s.require_output_on_submit" class="checkbox"> Wajib lampirkan output sebelum “Tandai selesai”</label>
                 <div class="sm:col-span-2"><button class="btn btn-primary">Simpan pengaturan</button></div>
